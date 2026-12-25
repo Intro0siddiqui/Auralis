@@ -129,6 +129,95 @@ pub fn is_youtube_page_url(url: &str) -> bool {
     )
 }
 
+/// Extract the YouTube video ID from common watch/short/youtu.be URLs.
+pub fn extract_youtube_video_id(url: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(url).ok()?;
+    let host = parsed
+        .host_str()
+        .unwrap_or_default()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+
+    if host == "youtu.be" {
+        let id = parsed.path().trim_matches('/').split('/').next()?;
+        return (!id.is_empty()).then(|| id.to_string());
+    }
+
+    if let Some((_, v)) = parsed.query_pairs().find(|(k, _)| k == "v") {
+        let id = v.trim();
+        if !id.is_empty() {
+            return Some(id.to_string());
+        }
+    }
+
+    let mut segments = parsed.path_segments()?;
+    match segments.next()? {
+        "shorts" | "embed" | "live" => {
+            let id = segments.next()?.trim();
+            (!id.is_empty()).then(|| id.to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Inject cached/harvested PO token and visitor data into QuickJS-ng resolver
+/// options (`ui/js/youtube.js` accepts both camelCase and snake_case keys).
+///
+/// Existing caller-supplied `poToken`/`po_token` values are preserved.
+pub fn inject_po_token_opts(opts: &mut serde_json::Value, po_token: &str, visitor_data: &str) {
+    if !opts.is_object() {
+        *opts = serde_json::json!({});
+    }
+    let Some(map) = opts.as_object_mut() else {
+        return;
+    };
+
+    let has_token = map
+        .get("poToken")
+        .or_else(|| map.get("po_token"))
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+
+    if !has_token && !po_token.trim().is_empty() {
+        map.insert(
+            "poToken".to_string(),
+            serde_json::Value::String(po_token.trim().to_string()),
+        );
+        map.insert(
+            "po_token".to_string(),
+            serde_json::Value::String(po_token.trim().to_string()),
+        );
+    }
+
+    let has_visitor = map
+        .get("visitorData")
+        .or_else(|| map.get("visitor_data"))
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+
+    if !has_visitor && !visitor_data.trim().is_empty() {
+        map.insert(
+            "visitorData".to_string(),
+            serde_json::Value::String(visitor_data.trim().to_string()),
+        );
+        map.insert(
+            "visitor_data".to_string(),
+            serde_json::Value::String(visitor_data.trim().to_string()),
+        );
+    }
+}
+
+/// Heuristic check for YouTube HTTP 403 or PO-token/BotGuard rejection errors
+/// that warrant a single cache invalidation + forced WebView re-harvest retry.
+pub fn is_pot_or_403_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("403")
+        || lower.contains("po_token")
+        || lower.contains("potoken")
+        || lower.contains("botguard")
+        || lower.contains("login_required")
+}
+
 /// Resolved audio track metadata returned by the headless QuickJS-ng resolver.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolvedTrack {
@@ -591,5 +680,50 @@ mod tests {
         assert!(is_youtube_page_url("https://youtu.be/jNQXAC9IVRw"));
         assert!(!is_youtube_page_url("https://rr2---sn-2op5q5-5f.googlevideo.com/videoplayback?itag=140"));
         assert!(!is_youtube_page_url("https://example.com/audio.mp3"));
+    }
+
+    #[test]
+    fn extracts_video_id_from_supported_youtube_urls() {
+        assert_eq!(
+            extract_youtube_video_id("https://www.youtube.com/watch?v=jNQXAC9IVRw").as_deref(),
+            Some("jNQXAC9IVRw")
+        );
+        assert_eq!(
+            extract_youtube_video_id("https://music.youtube.com/watch?v=abc123&list=PL1").as_deref(),
+            Some("abc123")
+        );
+        assert_eq!(
+            extract_youtube_video_id("https://youtu.be/shortId").as_deref(),
+            Some("shortId")
+        );
+        assert_eq!(
+            extract_youtube_video_id("https://www.youtube.com/shorts/vidShorts").as_deref(),
+            Some("vidShorts")
+        );
+        assert!(extract_youtube_video_id("https://example.com/watch?v=nope").is_some());
+    }
+
+    #[test]
+    fn inject_po_token_opts_sets_both_cases_without_overriding_caller() {
+        let mut opts = serde_json::json!({ "container": "auto" });
+        inject_po_token_opts(&mut opts, "tok_cached", "vis_cached");
+        assert_eq!(opts["poToken"], "tok_cached");
+        assert_eq!(opts["po_token"], "tok_cached");
+        assert_eq!(opts["visitorData"], "vis_cached");
+        assert_eq!(opts["visitor_data"], "vis_cached");
+
+        let mut explicit = serde_json::json!({ "poToken": "caller_tok", "visitorData": "caller_vis" });
+        inject_po_token_opts(&mut explicit, "tok_cached", "vis_cached");
+        assert_eq!(explicit["poToken"], "caller_tok");
+        assert_eq!(explicit["visitorData"], "caller_vis");
+    }
+
+    #[test]
+    fn detects_pot_and_403_errors() {
+        assert!(is_pot_or_403_error("HTTP 403 Forbidden"));
+        assert!(is_pot_or_403_error("Missing po_token for client WEB"));
+        assert!(is_pot_or_403_error("BotGuard attestation failed"));
+        assert!(is_pot_or_403_error("LOGIN_REQUIRED"));
+        assert!(!is_pot_or_403_error("DNS lookup failed"));
     }
 }

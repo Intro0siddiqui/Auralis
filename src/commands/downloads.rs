@@ -7,6 +7,8 @@
 
 use crate::domain::models::{AudioFormat, DownloadProgress, DownloadStatus};
 use crate::infrastructure::media::downloader::{Downloader, StreamDownload};
+use crate::infrastructure::media::po_token_cache::PoTokenCache;
+use crate::infrastructure::media::po_token_harvester::PoTokenHarvester;
 use crate::infrastructure::media::qjs_resolver;
 use crate::infrastructure::media::StreamProxy;
 use serde::{Deserialize, Serialize};
@@ -83,11 +85,9 @@ pub async fn download_audio(
     let format = request.format.unwrap_or(AudioFormat::Mp3);
     let stream = if qjs_resolver::is_youtube_page_url(&request.url) {
         info!(url = %request.url, "Resolving YouTube page URL headlessly via QuickJS-ng");
-        let resolved = qjs_resolver::resolve_youtube_url(
-            &request.url,
-            serde_json::json!({ "container": request.ext.as_deref().unwrap_or("auto") }),
-        )
-        .await?;
+        let mut opts = serde_json::json!({ "container": request.ext.as_deref().unwrap_or("auto") });
+        let resolved =
+            resolve_youtube_track_with_po_token(&app, &request.url, &mut opts).await?;
         if !resolved.stream_url.starts_with("https://") {
             return Err("Resolved stream URL is not HTTPS".to_string());
         }
@@ -503,17 +503,89 @@ pub async fn register_stream_url(
     Ok(proxy.register(stream_url, headers).await)
 }
 
+async fn attach_po_token_if_available(
+    app: &AppHandle,
+    url: &str,
+    opts: &mut serde_json::Value,
+    force_refresh: bool,
+) {
+    let Some(harvester) = app.try_state::<PoTokenHarvester>() else {
+        return;
+    };
+    let Some(video_id) = qjs_resolver::extract_youtube_video_id(url) else {
+        return;
+    };
+    let client_name = opts
+        .get("client")
+        .and_then(|v| v.as_str())
+        .unwrap_or("WEB");
+    let cache_key = PoTokenCache::build_cache_key(client_name, "global");
+
+    match harvester
+        .get_or_harvest(app, &video_id, client_name, &cache_key, force_refresh)
+        .await
+    {
+        Ok(token) => {
+            qjs_resolver::inject_po_token_opts(opts, &token.po_token, &token.visitor_data);
+        }
+        Err(e) => {
+            warn!(video_id = %video_id, error = %e, "PO-token harvest unavailable; proceeding without injected token");
+        }
+    }
+}
+
+async fn resolve_youtube_track_with_po_token(
+    app: &AppHandle,
+    url: &str,
+    opts: &mut serde_json::Value,
+) -> Result<qjs_resolver::ResolvedTrack, String> {
+    attach_po_token_if_available(app, url, opts, false).await;
+    match qjs_resolver::resolve_youtube_url(url, opts.clone()).await {
+        Ok(track) => Ok(track),
+        Err(err) if qjs_resolver::is_pot_or_403_error(&err) => {
+            warn!(url = %url, error = %err, "Resolver returned 403/PO-token error; forcing WebView re-harvest and retrying once");
+            // Strip previous token so the freshly harvested one is injected.
+            if let Some(map) = opts.as_object_mut() {
+                map.remove("poToken");
+                map.remove("po_token");
+                map.remove("visitorData");
+                map.remove("visitor_data");
+            }
+            attach_po_token_if_available(app, url, opts, true).await;
+            qjs_resolver::resolve_youtube_url(url, opts.clone()).await
+        }
+        Err(err) => Err(err),
+    }
+}
+
 /// Resolve a user-facing YouTube URL into a direct audio stream payload
 /// headlessly via the embedded QuickJS-ng runtime.
 #[tauri::command]
 pub async fn resolve_audio_url(
+    app: AppHandle,
     url: String,
     options: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     if !qjs_resolver::is_youtube_page_url(&url) {
         return Err("Only YouTube URLs are supported by resolve_audio_url".to_string());
     }
-    qjs_resolver::resolve_youtube_json(&url, options.unwrap_or_else(|| serde_json::json!({}))).await
+    let mut opts = options.unwrap_or_else(|| serde_json::json!({}));
+    attach_po_token_if_available(&app, &url, &mut opts, false).await;
+    match qjs_resolver::resolve_youtube_json(&url, opts.clone()).await {
+        Ok(val) => Ok(val),
+        Err(err) if qjs_resolver::is_pot_or_403_error(&err) => {
+            warn!(url = %url, error = %err, "resolve_audio_url hit 403/PO-token error; forcing WebView re-harvest and retrying once");
+            if let Some(map) = opts.as_object_mut() {
+                map.remove("poToken");
+                map.remove("po_token");
+                map.remove("visitorData");
+                map.remove("visitor_data");
+            }
+            attach_po_token_if_available(&app, &url, &mut opts, true).await;
+            qjs_resolver::resolve_youtube_json(&url, opts).await
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Search YouTube headlessly via the embedded QuickJS-ng runtime.

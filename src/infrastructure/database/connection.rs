@@ -182,6 +182,16 @@ impl Database {
                     node_id TEXT NOT NULL
                 );
 
+                -- YouTube PO-token cache table (QuickJS-ng resolver + on-demand WebView harvester)
+                CREATE TABLE IF NOT EXISTS youtube_po_tokens (
+                    cache_key TEXT PRIMARY KEY,
+                    po_token TEXT NOT NULL,
+                    visitor_data TEXT NOT NULL,
+                    client_name TEXT NOT NULL,
+                    minted_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
+
                 -- Indexes for performance
                 CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
                 CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
@@ -191,6 +201,7 @@ impl Database {
                 CREATE INDEX IF NOT EXISTS idx_tracks_last_played ON tracks(last_played);
                 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_position ON playlist_tracks(playlist_id, position);
                 CREATE INDEX IF NOT EXISTS idx_sync_changes_applied ON sync_changes(applied);
+                CREATE INDEX IF NOT EXISTS idx_youtube_po_tokens_expires_at ON youtube_po_tokens(expires_at);
                 "#,
             )
             .map_err(|e| DatabaseError::MigrationError(e.to_string()))?;
@@ -273,6 +284,11 @@ impl Database {
         self.connection
             .lock()
             .map_err(|e| DatabaseError::ConnectionError(format!("Mutex poisoned: {e}")))
+    }
+
+    /// Return a cloned handle to the shared SQLite connection mutex.
+    pub fn shared_connection(&self) -> Arc<Mutex<Connection>> {
+        Arc::clone(&self.connection)
     }
 
     /// Non-blocking attempt to acquire the connection.

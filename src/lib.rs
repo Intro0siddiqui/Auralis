@@ -26,7 +26,9 @@ pub mod infrastructure;
 
 // Re-export infrastructure types
 pub use infrastructure::database::Database;
-pub use infrastructure::media::{AudioPlayer, Downloader, StreamProxy};
+pub use infrastructure::media::{
+    AudioPlayer, Downloader, PoTokenCache, PoTokenHarvester, StreamProxy,
+};
 
 // ============================================================================
 // Application Layer - Tauri Commands
@@ -92,6 +94,11 @@ impl AuralisApp {
                 // Initialize database
                 if let Err(e) = Self::init_database(&app_handle) {
                     tracing::error!(error = %e, "Failed to initialize database");
+                }
+
+                // Initialize SQLite PO-token cache & on-demand WebView harvester
+                if let Err(e) = Self::init_po_token_harvester(&app_handle) {
+                    tracing::error!(error = %e, "Failed to initialize PO-token harvester");
                 }
 
                 // Initialize P2P networking (Iroh QUIC transport & discovery)
@@ -273,6 +280,30 @@ impl AuralisApp {
             let _ = std::fs::create_dir_all(&art_cache);
             crate::infrastructure::filesystem::MetadataExtractor::set_artwork_cache_dir(art_cache);
         }
+
+        Ok(())
+    }
+
+    /// Initialize the SQLite-backed PO-token cache and on-demand WebView harvester.
+    fn init_po_token_harvester(
+        app_handle: &tauri::AppHandle,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        info!("Initializing SQLite PO-token cache and on-demand WebView harvester");
+
+        let db = app_handle
+            .try_state::<Database>()
+            .map(|state| state.inner().clone())
+            .ok_or("Database not initialized; PO-token cache requires it")?;
+
+        let cache = PoTokenCache::from_database(&db)
+            .map_err(|e| format!("Failed to initialize PO-token cache: {e}"))?;
+        if let Err(e) = cache.prune_expired() {
+            tracing::warn!(error = %e, "Failed to prune expired PO tokens at startup");
+        }
+
+        let harvester = PoTokenHarvester::new(cache.clone());
+        app_handle.manage(cache);
+        app_handle.manage(harvester);
 
         Ok(())
     }
