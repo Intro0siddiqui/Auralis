@@ -640,13 +640,6 @@ export const viewMethods = {
                 }
             }
 
-            if (window.AuralisYouTube && typeof window.AuralisYouTube.setCredentials === 'function' && settings.downloads) {
-                window.AuralisYouTube.setCredentials({
-                    cookie: settings.downloads.youtube_cookie,
-                    po_token: settings.downloads.youtube_po_token,
-                });
-            }
-
             const currentTheme = String(settings.appearance?.theme || 'system').toLowerCase();
             const themeOptions = settingsView.querySelectorAll('.theme-option[data-theme]');
             themeOptions.forEach((opt) => {

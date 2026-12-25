@@ -28,6 +28,34 @@ export const downloadMethods = {
         return this._autoRetryBudget;
     },
 
+    isPlaylistUrl(url) {
+        return /[?&]list=([^&]+)/.test(url || '') && !/watch\?/.test(url || '');
+    },
+
+    _parseResolverError(raw) {
+        if (raw instanceof Error) return raw;
+        const text = typeof raw === 'string' ? raw : String(raw?.message ?? raw);
+        if (text && text.trim().startsWith('{')) {
+            try {
+                const parsed = JSON.parse(text);
+                const err = new Error(parsed.message || text);
+                for (const k of ['client_report', 'client_report_text', 'mint_report', 'mint_report_text', 'mint_state']) {
+                    if (parsed[k] !== undefined) err[k] = parsed[k];
+                }
+                return err;
+            } catch (_) {}
+        }
+        return new Error(text || 'Unknown resolver error');
+    },
+
+    async _invokeResolver(cmd, args) {
+        try {
+            return await this.invoke(cmd, args);
+        } catch (err) {
+            throw this._parseResolverError(err);
+        }
+    },
+
     /**
      * Per-client reaction reports from the resolver, kept in a bounded global
      * archive. Release builds write nothing to logcat, so the archive + the
@@ -526,8 +554,8 @@ export const downloadMethods = {
                 retryOpts.truncatedClient = resolved.client || null;
             }
             const originalUrl = ctx.originalUrl || resolved.originalUrl || p.url;
-            if (!originalUrl || !window.AuralisYouTube) throw new Error('No original URL/client for retry');
-            const reResolved = await window.AuralisYouTube.resolve(originalUrl, retryOpts);
+            if (!originalUrl) throw new Error('No original URL/client for retry');
+            const reResolved = await this._invokeResolver('resolve_audio_url', { url: originalUrl, options: retryOpts });
             if (!reResolved || reResolved.kind !== 'track') throw new Error('Re-resolve did not return track');
             console.log(`[Downloads] retry re-resolved ${originalUrl} via ${reResolved.client} -> ${(reResolved.stream_url || '').slice(0, 80)}`);
             await this.downloadResolvedTrack(reResolved, ctx.format || 'm4a', retryOpts, originalUrl);
@@ -676,18 +704,13 @@ export const downloadMethods = {
             this.showToast('Only secure HTTPS URLs are supported', 'error');
             return;
         }
-        if (!window.AuralisYouTube) {
-            this.showToast('YouTube resolver unavailable', 'error');
-            return;
-        }
-
         const opts = this.getDownloadOptions(form);
 
         // Check if URL is a playlist
-        if (window.AuralisYouTube.isPlaylistUrl(url)) {
+        if (this.isPlaylistUrl(url)) {
             this.showToast('Fetching playlist preview…', 'info');
             try {
-                const pl = await window.AuralisYouTube.getPlaylist(url, opts);
+                const pl = await this._invokeResolver('get_audio_playlist', { url, options: opts });
                 if (pl && pl.items && pl.items.length > 0) {
                     this.renderPlaylistPreview(pl, form);
                     this.showToast(`Found ${pl.items.length} track(s) in playlist`, 'success');
@@ -705,7 +728,7 @@ export const downloadMethods = {
                 ...opts,
                 orderedClients: opts.orderedClients || ['VISIONOS', 'ANDROID', 'IOS'],
             };
-            const resolved = await window.AuralisYouTube.resolve(url, downloadOpts);
+            const resolved = await this._invokeResolver('resolve_audio_url', { url, options: downloadOpts });
             if (resolved.kind === 'playlist') {
                 await this.startPlaylistDownloads(resolved.items, 'm4a', opts, urlInput);
                 return;
@@ -806,10 +829,6 @@ export const downloadMethods = {
     },
 
     async performYouTubeSearch(query, opts, formEl) {
-        if (!window.AuralisYouTube) {
-            this.showToast('YouTube resolver unavailable', 'error');
-            return;
-        }
         const scope = (formEl && formEl.closest && formEl.closest('.view-pane, .page-downloads, .page-search'))
             || document.querySelector('.view-pane.active')
             || document;
@@ -831,7 +850,7 @@ export const downloadMethods = {
         if (searchBtn) searchBtn.disabled = true;
 
         try {
-            const results = await window.AuralisYouTube.search(query, opts);
+            const results = await this._invokeResolver('search_audio', { query, options: opts });
             if (spinnerEl) spinnerEl.style.display = 'none';
 
             if (!results || results.length === 0) {
@@ -1000,7 +1019,7 @@ export const downloadMethods = {
                 ...opts,
                 orderedClients: opts.orderedClients || ['VISIONOS', 'ANDROID', 'IOS'],
             };
-            const resolved = await window.AuralisYouTube.resolve(item.url, streamOpts);
+            const resolved = await this._invokeResolver('resolve_audio_url', { url: item.url, options: streamOpts });
 
             // Stale check after YouTube resolve
             if (window.__auralisStreamRequestId !== currentReqId) {
@@ -1242,7 +1261,6 @@ export const downloadMethods = {
         const form = document.getElementById('download-form');
         this.showToast(`Resolving “${item.title || 'audio'}”…`, 'info');
         try {
-            if (!window.AuralisYouTube) throw new Error('YouTube resolver unavailable');
             await this.ensureSettings();
             const opts = this.getDownloadOptions(form);
             const downloadOpts = {
@@ -1250,7 +1268,7 @@ export const downloadMethods = {
                 orderedClients: opts.orderedClients || ['VISIONOS', 'ANDROID', 'IOS'],
             };
             this._ensureDownloadRetryListener();
-            const resolved = await window.AuralisYouTube.resolve(urlToResolve, downloadOpts);
+            const resolved = await this._invokeResolver('resolve_audio_url', { url: urlToResolve, options: downloadOpts });
             if (!resolved || resolved.kind !== 'track') throw new Error('Not a playable track');
             const format = (opts && opts.container && opts.container !== 'auto') ? opts.container : (resolved.ext || 'm4a');
             const result = await this.downloadResolvedTrack(resolved, format, opts, urlToResolve);
@@ -1404,7 +1422,7 @@ export const downloadMethods = {
         let started = 0;
         for (const item of items) {
             try {
-                const t = await window.AuralisYouTube.resolve(item.url, opts);
+                const t = await this._invokeResolver('resolve_audio_url', { url: item.url, options: opts });
                 if (t.kind !== 'track') continue;
                 const result = await this.downloadResolvedTrack(t, format, opts, item.url);
                 if (result) started++;

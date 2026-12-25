@@ -262,7 +262,15 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
     }
     globalThis.__rust_set_result(JSON.stringify({ ok: true, value: result }));
   } catch (e) {
-    globalThis.__rust_set_result(JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }));
+    const errPayload = {
+      message: String(e && e.message ? e.message : e),
+    };
+    if (e && typeof e === 'object') {
+      for (const k of ['client_report', 'client_report_text', 'mint_report', 'mint_report_text', 'mint_state']) {
+        if (e[k] !== undefined) errPayload[k] = e[k];
+      }
+    }
+    globalThis.__rust_set_result(JSON.stringify({ ok: false, error: errPayload }));
   }
 })();
 "#;
@@ -492,11 +500,30 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
     if envelope.get("ok").and_then(|v| v.as_bool()) == Some(true) {
         Ok(envelope.get("value").cloned().unwrap_or(serde_json::Value::Null))
     } else {
-        let msg = envelope
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("Unknown resolver error");
-        Err(msg.to_string())
+        match envelope.get("error") {
+            Some(serde_json::Value::Object(map)) => {
+                let has_diag = [
+                    "client_report",
+                    "client_report_text",
+                    "mint_report",
+                    "mint_report_text",
+                    "mint_state",
+                ]
+                .iter()
+                .any(|k| map.contains_key(*k));
+                if has_diag {
+                    Err(serde_json::Value::Object(map.clone()).to_string())
+                } else {
+                    let msg = map
+                        .get("message")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Unknown resolver error");
+                    Err(msg.to_string())
+                }
+            }
+            Some(serde_json::Value::String(s)) => Err(s.clone()),
+            _ => Err("Unknown resolver error".to_string()),
+        }
     }
 }
 
