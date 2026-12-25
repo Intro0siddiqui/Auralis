@@ -10,6 +10,7 @@ pub mod downloader;
 pub mod forensics;
 pub mod opus;
 pub mod player;
+pub mod qjs_resolver;
 pub mod range_topup;
 pub mod stream_proxy;
 pub mod tags;

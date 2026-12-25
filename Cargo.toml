@@ -23,6 +23,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "auralis"
 path = "src/main.rs"
 
+[features]
+default = []
+quickjs-resolver = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

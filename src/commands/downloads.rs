@@ -7,6 +7,7 @@
 
 use crate::domain::models::{AudioFormat, DownloadProgress, DownloadStatus};
 use crate::infrastructure::media::downloader::{Downloader, StreamDownload};
+use crate::infrastructure::media::qjs_resolver;
 use crate::infrastructure::media::StreamProxy;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -80,24 +81,63 @@ pub async fn download_audio(
     }
 
     let format = request.format.unwrap_or(AudioFormat::Mp3);
-    let stream = StreamDownload {
-        stream_url: request.url.clone(),
-        title: request.title.clone(),
-        artist: request.artist.clone(),
-        album: request.album.clone(),
-        platform: request
-            .platform
-            .clone()
-            .unwrap_or_else(|| "unknown".to_string()),
-        format,
-        ext: request
-            .ext
-            .clone()
-            .unwrap_or_else(|| format.extension().to_string()),
-        total_bytes: request.total_bytes,
-        thumbnail: request.thumbnail.clone(),
-        headers: request.headers.clone(),
-        expected_duration_secs: request.expected_duration_secs,
+    let stream = if qjs_resolver::is_youtube_page_url(&request.url) {
+        info!(url = %request.url, "Resolving YouTube page URL headlessly via QuickJS-ng");
+        let resolved = qjs_resolver::resolve_youtube_url(
+            &request.url,
+            serde_json::json!({ "container": request.ext.as_deref().unwrap_or("auto") }),
+        )
+        .await?;
+        if !resolved.stream_url.starts_with("https://") {
+            return Err("Resolved stream URL is not HTTPS".to_string());
+        }
+        StreamDownload {
+            stream_url: resolved.stream_url,
+            title: if request.title.trim().is_empty() {
+                resolved.title
+            } else {
+                request.title.clone()
+            },
+            artist: request.artist.clone().or(resolved.artist),
+            album: request.album.clone().or(resolved.album),
+            platform: request
+                .platform
+                .clone()
+                .or(resolved.platform)
+                .unwrap_or_else(|| "youtube".to_string()),
+            format,
+            ext: request
+                .ext
+                .clone()
+                .or(resolved.ext)
+                .unwrap_or_else(|| format.extension().to_string()),
+            total_bytes: request.total_bytes.or(resolved.total_bytes),
+            thumbnail: request.thumbnail.clone().or(resolved.thumbnail),
+            headers: request.headers.clone().or(resolved.headers),
+            expected_duration_secs: request
+                .expected_duration_secs
+                .or(resolved.expected_duration_secs),
+        }
+    } else {
+        StreamDownload {
+            stream_url: request.url.clone(),
+            title: request.title.clone(),
+            artist: request.artist.clone(),
+            album: request.album.clone(),
+            platform: request
+                .platform
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+            format,
+            ext: request
+                .ext
+                .clone()
+                .unwrap_or_else(|| format.extension().to_string()),
+            total_bytes: request.total_bytes,
+            thumbnail: request.thumbnail.clone(),
+            headers: request.headers.clone(),
+            expected_duration_secs: request.expected_duration_secs,
+        }
     };
 
     let id = downloader.download(stream).await.map_err(|e| {
@@ -350,81 +390,6 @@ pub struct HttpFetchResponse {
     pub body: String,
 }
 
-/// Hosts the frontend is allowed to reach through native HTTP fetch.
-/// Exact-match hosts.
-const HTTP_FETCH_ALLOWED_HOSTS: &[&str] = &[
-    "www.youtube.com",
-    "music.youtube.com",
-    "youtubei.googleapis.com",
-    "i.ytimg.com",
-    "jnn-pa.googleapis.com",
-    "www.google.com",
-];
-/// Subdomain-suffix hosts (`<anything>.suffix`).
-const HTTP_FETCH_ALLOWED_SUFFIXES: &[&str] = &[
-    "googlevideo.com",
-    "ytimg.com",
-    "youtube.com",
-    "google.com",
-    "googleapis.com",
-];
-
-/// Check whether `host` is on the native-fetch egress allowlist
-/// (dot-boundary suffix match; case-insensitive; trailing dot tolerated).
-fn host_is_allowed_egress(host: &str) -> bool {
-    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    if HTTP_FETCH_ALLOWED_HOSTS.contains(&host.as_str()) {
-        return true;
-    }
-    HTTP_FETCH_ALLOWED_SUFFIXES.iter().any(|suffix| {
-        host.len() > suffix.len()
-            && host.ends_with(suffix)
-            && host.as_bytes()[host.len() - suffix.len() - 1] == b'.'
-    })
-}
-
-/// Reject hosts that are literal private/loopback/link-local IP addresses
-/// (cloud metadata endpoints, internal services, localhost).
-fn ensure_not_private_ip_host(host: &str) -> Result<(), String> {
-    use std::net::IpAddr;
-
-    let is_private_v4 = |ip: std::net::Ipv4Addr| {
-        ip.is_loopback()
-            || ip.is_private()
-            || ip.is_link_local()
-            || ip.is_unspecified()
-            || ip.is_broadcast()
-    };
-
-    let stripped = host.trim().trim_start_matches('[').trim_end_matches(']');
-    let Ok(ip) = stripped.parse::<IpAddr>() else {
-        return Ok(()); // regular hostname — allowlist above governs it
-    };
-
-    let blocked = match ip {
-        IpAddr::V4(v4) => is_private_v4(v4),
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                is_private_v4(v4)
-            } else {
-                let seg = v6.segments();
-                v6.is_loopback()
-                    || v6.is_unspecified()
-                    || (seg[0] & 0xfe00) == 0xfc00 // fc00::/7 unique local
-                    || (seg[0] & 0xffc0) == 0xfe80 // fe80::/10 link local
-            }
-        }
-    };
-
-    if blocked {
-        Err(format!(
-            "Blocked request to private/reserved address '{host}'"
-        ))
-    } else {
-        Ok(())
-    }
-}
-
 /// Native HTTP fetch command executed via reqwest without browser CORS restrictions.
 ///
 /// Egress is restricted to the YouTube/InnerTube infrastructure the frontend
@@ -442,20 +407,15 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
     if host.is_empty() {
         return Err("URL has no host".to_string());
     }
-    if !host_is_allowed_egress(host) {
+    if !qjs_resolver::host_is_allowed_egress(host) {
         warn!(host = %host, "Blocked native fetch to non-allowlisted host");
         return Err(format!(
             "Host '{host}' is not on the native fetch allowlist"
         ));
     }
-    ensure_not_private_ip_host(host)?;
+    qjs_resolver::ensure_not_private_ip_host(host)?;
 
-    let client = reqwest::Client::builder()
-        .use_rustls_tls()
-        .user_agent("Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UD1A.230803.041) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+    let client = qjs_resolver::shared_http_client()?;
 
     let method = match request
         .method
@@ -541,4 +501,17 @@ pub async fn register_stream_url(
 ) -> Result<String, String> {
     let headers = headers.unwrap_or_default();
     Ok(proxy.register(stream_url, headers).await)
+}
+
+/// Resolve a user-facing YouTube URL into a direct audio stream payload
+/// headlessly via the embedded QuickJS-ng runtime.
+#[tauri::command]
+pub async fn resolve_audio_url(
+    url: String,
+    options: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    if !qjs_resolver::is_youtube_page_url(&url) {
+        return Err("Only YouTube URLs are supported by resolve_audio_url".to_string());
+    }
+    qjs_resolver::resolve_youtube_json(&url, options.unwrap_or_else(|| serde_json::json!({}))).await
 }

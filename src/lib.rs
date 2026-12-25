@@ -179,6 +179,7 @@ impl AuralisApp {
                 commands::downloads::list_downloads,
                 commands::downloads::http_fetch,
                 commands::downloads::register_stream_url,
+                commands::downloads::resolve_audio_url,
                 // Attestation / PO Token commands
                 commands::attestation::harvest_po_token,
                 commands::attestation::record_harvested_po_token,
