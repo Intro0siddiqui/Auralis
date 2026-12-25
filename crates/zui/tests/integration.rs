@@ -190,3 +190,198 @@ fn codegen_compiles_track_row_zui() {
     assert!(generated.contains("Kind::Image"));
     assert!(generated.contains("Kind::Text"));
 }
+
+#[test]
+fn font_atlas_shelf_packing_rgba_and_dirty_flag() {
+    use zui::atlas::FontAtlas;
+
+    let mut atlas = FontAtlas::new(128, 128);
+    assert!(atlas.is_dirty());
+    assert_eq!(atlas.pixels().len(), 128 * 128 * 4);
+
+    let g_a = atlas.glyph_or_insert('A', 12.0);
+    assert!(g_a.width > 0.0 && g_a.height > 0.0);
+    assert!(g_a.u0 >= 0.0 && g_a.u1 <= 1.0 && g_a.u0 < g_a.u1);
+    assert!(g_a.v0 >= 0.0 && g_a.v1 <= 1.0 && g_a.v0 < g_a.v1);
+    assert!(!atlas.overflowed());
+
+    // Every pixel must encode [cov, cov, cov, cov] so ui_sdf.frag max(r, a) == cov.
+    let mut saw_nonzero = false;
+    for px in atlas.pixels().chunks_exact(4) {
+        assert_eq!(px[0], px[1]);
+        assert_eq!(px[1], px[2]);
+        assert_eq!(px[2], px[3]);
+        if px[0] > 0 {
+            saw_nonzero = true;
+        }
+    }
+    assert!(saw_nonzero, "expected non-zero coverage pixels for 'A'");
+
+    atlas.mark_clean();
+    assert!(!atlas.is_dirty());
+
+    // Cache hit stays clean.
+    let g_a2 = atlas.glyph_or_insert('A', 12.0);
+    assert_eq!(g_a, g_a2);
+    assert!(!atlas.is_dirty());
+
+    // New glyph marks dirty again.
+    let g_b = atlas.glyph_or_insert('B', 12.0);
+    assert!(atlas.is_dirty());
+    assert_ne!((g_a.u0, g_a.v0), (g_b.u0, g_b.v0));
+}
+
+#[test]
+fn emit_batches_with_atlas_emits_per_glyph_quads() {
+    use zui::atlas::FontAtlas;
+
+    let mut atlas = FontAtlas::new(256, 256);
+    let mut f = UiFrame::new(400.0, 60.0, 1.0);
+    let root = f.push_node(UiNode {
+        id: 1,
+        kind: Kind::Row,
+        ..UiNode::default()
+    });
+    let txt_idx = f.push_text("Hi A"); // 3 visible glyphs ('H', 'i', 'A'), 1 space skipped
+    f.push_node(UiNode {
+        parent: root,
+        id: 2,
+        kind: Kind::Text,
+        font_size: 14.0,
+        fg: 0xe6e6_ebff,
+        payload_idx: txt_idx,
+        flags: flags::HAS_TEXT,
+        ..UiNode::default()
+    });
+    f.layout(&mut atlas);
+
+    let out = f.emit_batches_with_atlas(&mut atlas);
+    assert_eq!(out.batches.len(), 1); // coalesced under TEX_FONT_ATLAS + same scissor
+    assert_eq!(out.batches[0].tex_id, TEX_FONT_ATLAS);
+    assert_eq!(out.vertices.len(), 3 * 6);
+    for chunk in out.vertices.chunks_exact(6) {
+        assert_eq!(chunk[0].params[2], MODE_FONT_GLYPH);
+        let [u0, v0] = chunk[0].tex_coord;
+        let [u1, v1] = chunk[2].tex_coord;
+        assert!(u0 < u1 && v0 < v1);
+        assert!(u1 <= 1.0 && v1 <= 1.0);
+    }
+}
+
+#[test]
+fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
+    use zui::atlas::FontAtlas;
+    use zui::renderer::{MockBackend, RecordedCmd, ZGraphicsRenderer};
+
+    let mut atlas = FontAtlas::new(256, 256);
+    let mut renderer = ZGraphicsRenderer::new(MockBackend::new());
+    renderer.set_opacity(0.9);
+    let mut frame = UiFrame::new(640.0, 56.0, 2.0);
+
+    let build = |f: &mut UiFrame, title: &str| {
+        f.begin_frame(640.0, 56.0, 2.0);
+        let row = f.push_node(UiNode {
+            id: 1,
+            kind: Kind::Row,
+            h: 56.0,
+            gap: 12.0,
+            pad: [6.0, 12.0, 6.0, 12.0],
+            bg: 0x2428_3bff,
+            radius: 8.0,
+            flags: flags::FIXED_H | flags::HAS_BG,
+            ..UiNode::default()
+        });
+        let img = f.push_image(7);
+        f.push_node(UiNode {
+            parent: row,
+            id: 2,
+            kind: Kind::Image,
+            w: 44.0,
+            h: 44.0,
+            payload_idx: img,
+            flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_IMAGE | flags::OPAQUE_IMAGE,
+            ..UiNode::default()
+        });
+        let txt = f.push_text(title);
+        f.push_node(UiNode {
+            parent: row,
+            id: 3,
+            kind: Kind::Text,
+            font_size: 14.0,
+            fg: 0x7aa2_f7ff,
+            payload_idx: txt,
+            flags: flags::HAS_TEXT,
+            ..UiNode::default()
+        });
+    };
+
+    // Frame 1: atlas dirty -> upload once
+    build(&mut frame, "Track");
+    frame.layout(&mut atlas);
+    let s1 = renderer.render_frame(&frame, &mut atlas).unwrap();
+    assert!(s1.atlas_uploaded);
+    assert_eq!(s1.batch_count, 3); // bg (TEX_NONE), image (7), text (TEX_FONT_ATLAS)
+    assert_eq!(s1.draw_calls, 3);
+    assert_eq!(renderer.backend.atlas_uploads, 1);
+
+    let pc = renderer.backend.last_push_constants.unwrap();
+    assert_eq!(pc.screen_width, 1280.0);
+    assert_eq!(pc.screen_height, 112.0);
+    assert!((pc.opacity - 0.9).abs() < 1e-6);
+
+    assert!(renderer
+        .backend
+        .commands
+        .iter()
+        .any(|c| matches!(c, RecordedCmd::BindPipeline)));
+    assert!(renderer
+        .backend
+        .commands
+        .iter()
+        .any(|c| matches!(c, RecordedCmd::PushConstants(_))));
+    assert_eq!(renderer.backend.commands.last(), Some(&RecordedCmd::EndFrame));
+
+    // Frame 2: same glyphs -> no atlas re-upload
+    build(&mut frame, "Track");
+    frame.layout(&mut atlas);
+    let s2 = renderer.render_frame(&frame, &mut atlas).unwrap();
+    assert!(!s2.atlas_uploaded);
+    assert_eq!(renderer.backend.atlas_uploads, 1);
+
+    // Frame 3: new glyph 'Z' -> atlas re-uploads once
+    build(&mut frame, "TrackZ");
+    frame.layout(&mut atlas);
+    let s3 = renderer.render_frame(&frame, &mut atlas).unwrap();
+    assert!(s3.atlas_uploaded);
+    assert_eq!(renderer.backend.atlas_uploads, 2);
+}
+
+#[test]
+fn custom_glyph_rasterizer_plugs_into_atlas() {
+    use zui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
+
+    struct SolidBoxRasterizer;
+    impl GlyphRasterizer for SolidBoxRasterizer {
+        fn rasterize(&mut self, _ch: char, font_size: f32) -> RasterizedGlyph {
+            let sz = font_size.round().max(4.0) as u32;
+            RasterizedGlyph {
+                width: sz,
+                height: sz,
+                bearing_x: 0.0,
+                bearing_y: sz as f32,
+                advance: (sz + 2) as f32,
+                bitmap: vec![180; (sz * sz) as usize],
+            }
+        }
+        fn line_metrics(&self, font_size: f32) -> (f32, f32) {
+            (font_size, font_size * 1.2)
+        }
+    }
+
+    let mut atlas = FontAtlas::with_rasterizer(64, 64, Box::new(SolidBoxRasterizer));
+    let g = atlas.glyph_or_insert('x', 8.0);
+    assert_eq!(g.width, 8.0);
+    assert_eq!(g.advance, 10.0);
+    assert!(atlas.pixels().chunks_exact(4).any(|px| px == [180, 180, 180, 180]));
+}
+

@@ -1,6 +1,7 @@
 //! Flat-arena UI runtime: two-sweep iterative O(N) layout, reverse z-order
 //! hit-testing, and 6-vertex-per-quad `UiSdfVertex` batch emission for `z-graphics`.
 
+use crate::atlas::{FontAtlas, GlyphQuad};
 use crate::zgraphics_abi::{
     PushConstants, UiSdfVertex, MODE_FONT_GLYPH, MODE_ROUNDED_BOX, MODE_SHADOW_GLOW,
     MODE_TEXTURED_QUAD,
@@ -649,8 +650,22 @@ impl UiFrame {
     }
 
     /// Emit 6-vertex-per-quad `UiSdfVertex` batches matching `shaders/ui_sdf.{vert,frag}`.
+    ///
+    /// Keeps the original placeholder-box behavior for `Kind::Text` nodes; use
+    /// [`Self::emit_batches_with_atlas`] to emit real per-glyph quads with atlas UVs.
     pub fn emit_batches(&self) -> BatchOutput {
+        self.emit_batches_inner(None)
+    }
+
+    /// Emit 6-vertex-per-quad `UiSdfVertex` batches with per-glyph `MODE_FONT_GLYPH`
+    /// quads laid out and rasterized via `atlas`.
+    pub fn emit_batches_with_atlas(&self, atlas: &mut FontAtlas) -> BatchOutput {
+        self.emit_batches_inner(Some(atlas))
+    }
+
+    fn emit_batches_inner(&self, mut atlas: Option<&mut FontAtlas>) -> BatchOutput {
         let mut out = BatchOutput::default();
+        let mut glyph_quads: Vec<GlyphQuad> = Vec::new();
         let s = self.dpi_scale;
         let sw = (self.viewport_w * s).round().max(1.0);
         let sh = (self.viewport_h * s).round().max(1.0);
@@ -710,21 +725,43 @@ impl UiFrame {
                             [r_phys, bw_phys, MODE_ROUNDED_BOX, 0.0],
                         );
                     }
-                    // Placeholder single glyph-atlas quad per text run until fontdue/atlas shaper plugs in.
-                    if !self.get_text(n.payload_idx).is_empty() {
-                        push_quad(
-                            &mut out,
-                            TEX_FONT_ATLAS,
-                            scissor,
-                            px,
-                            py,
-                            pw,
-                            ph,
-                            [0.0, 0.0, 1.0, 1.0],
-                            unpack_rgba8(n.fg),
-                            [0.0; 4],
-                            [0.0, 0.0, MODE_FONT_GLYPH, 0.0],
-                        );
+                    let text = self.get_text(n.payload_idx);
+                    if !text.is_empty() {
+                        let fg = unpack_rgba8(n.fg);
+                        if let Some(atlas) = atlas.as_deref_mut() {
+                            glyph_quads.clear();
+                            atlas.layout_text(text, n.font_size * s, px, py, &mut glyph_quads);
+                            for g in &glyph_quads {
+                                push_quad(
+                                    &mut out,
+                                    TEX_FONT_ATLAS,
+                                    scissor,
+                                    g.x,
+                                    g.y,
+                                    g.w,
+                                    g.h,
+                                    g.uv,
+                                    fg,
+                                    [0.0; 4],
+                                    [0.0, 0.0, MODE_FONT_GLYPH, 0.0],
+                                );
+                            }
+                        } else {
+                            // Placeholder single glyph-atlas quad per text run when no atlas is supplied.
+                            push_quad(
+                                &mut out,
+                                TEX_FONT_ATLAS,
+                                scissor,
+                                px,
+                                py,
+                                pw,
+                                ph,
+                                [0.0, 0.0, 1.0, 1.0],
+                                fg,
+                                [0.0; 4],
+                                [0.0, 0.0, MODE_FONT_GLYPH, 0.0],
+                            );
+                        }
                     }
                 }
                 Kind::Slider => {
