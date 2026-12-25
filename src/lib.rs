@@ -180,6 +180,8 @@ impl AuralisApp {
                 commands::downloads::http_fetch,
                 commands::downloads::register_stream_url,
                 commands::downloads::resolve_audio_url,
+                commands::downloads::search_audio,
+                commands::downloads::get_audio_playlist,
                 // Attestation / PO Token commands
                 commands::attestation::harvest_po_token,
                 commands::attestation::record_harvested_po_token,
@@ -412,7 +414,7 @@ pub fn run() {
     AuralisApp::run()
 }
 
-/// Android-only helpers for seeding the `ndk-context` global consumed by the
+/// Android-only helpers for seeding the `ndk_context` global consumed by the
 /// cpal/oboe audio backend.
 ///
 /// Tauri v2's Android backend does not call `ndk_context::initialize_android_context`,
@@ -509,7 +511,7 @@ pub(crate) fn android_context_seeded() -> bool {
 
 /// The runtime invokes `JNI_OnLoad` once when the library is loaded, before any
 /// command runs. We capture the live `JavaVM` here and attempt an early seed of
-/// the `ndk-context` global; if the `Application` isn't present yet, `setup`
+/// the `ndk_context` global; if the `Application` isn't present yet, `setup`
 /// retries via [`AuralisApp::init_android_context`].
 #[cfg(target_os = "android")]
 #[allow(non_snake_case)]

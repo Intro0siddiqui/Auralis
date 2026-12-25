@@ -481,7 +481,7 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
     let body = response
         .text()
         .await
-        .map_err(|e| format!("Failed to read response body: {e}"))?;
+        .map_err(|e| format!("Failed reading response body: {e}"))?;
 
     Ok(HttpFetchResponse {
         status,
@@ -514,4 +514,22 @@ pub async fn resolve_audio_url(
         return Err("Only YouTube URLs are supported by resolve_audio_url".to_string());
     }
     qjs_resolver::resolve_youtube_json(&url, options.unwrap_or_else(|| serde_json::json!({}))).await
+}
+
+/// Search YouTube headlessly via the embedded QuickJS-ng runtime.
+#[tauri::command]
+pub async fn search_audio(
+    query: String,
+    options: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    qjs_resolver::search_youtube(&query, options.unwrap_or_else(|| serde_json::json!({}))).await
+}
+
+/// Expand a YouTube playlist URL or ID headlessly via the embedded QuickJS-ng runtime.
+#[tauri::command]
+pub async fn get_audio_playlist(
+    url: String,
+    options: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    qjs_resolver::get_youtube_playlist(&url, options.unwrap_or_else(|| serde_json::json!({}))).await
 }

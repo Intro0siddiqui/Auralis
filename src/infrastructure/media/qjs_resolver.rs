@@ -195,6 +195,53 @@ pub async fn resolve_youtube_json(
     url: &str,
     opts: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    call_youtube_resolver(serde_json::json!({
+        "action": "resolve",
+        "url": url,
+        "opts": opts,
+    }))
+    .await
+}
+
+/// Search YouTube via `AuralisYouTube.search(query, opts)` inside QuickJS-ng.
+#[cfg(feature = "quickjs-resolver")]
+pub async fn search_youtube(
+    query: &str,
+    opts: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(serde_json::json!([]));
+    }
+    call_youtube_resolver(serde_json::json!({
+        "action": "search",
+        "query": q,
+        "opts": opts,
+    }))
+    .await
+}
+
+/// Expand a YouTube playlist URL or ID via `AuralisYouTube.getPlaylist(url, opts)`
+/// inside QuickJS-ng.
+#[cfg(feature = "quickjs-resolver")]
+pub async fn get_youtube_playlist(
+    playlist_id_or_url: &str,
+    opts: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let target = playlist_id_or_url.trim();
+    if target.is_empty() {
+        return Err("Playlist URL or ID must not be empty".to_string());
+    }
+    call_youtube_resolver(serde_json::json!({
+        "action": "playlist",
+        "url": target,
+        "opts": opts,
+    }))
+    .await
+}
+
+#[cfg(feature = "quickjs-resolver")]
+async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::Value, String> {
     use std::ffi::{c_void, CStr, CString};
     use std::os::raw::{c_char, c_int};
 
@@ -203,7 +250,16 @@ pub async fn resolve_youtube_json(
 (async () => {
   try {
     const input = JSON.parse(globalThis.__auralis_resolver_input);
-    const result = await globalThis.AuralisYouTube.resolve(input.url, input.opts || {});
+    const action = input.action || 'resolve';
+    const opts = input.opts || {};
+    let result;
+    if (action === 'search') {
+      result = await globalThis.AuralisYouTube.search(input.query || '', opts);
+    } else if (action === 'playlist') {
+      result = await globalThis.AuralisYouTube.getPlaylist(input.url || '', opts);
+    } else {
+      result = await globalThis.AuralisYouTube.resolve(input.url || '', opts);
+    }
     globalThis.__rust_set_result(JSON.stringify({ ok: true, value: result }));
   } catch (e) {
     globalThis.__rust_set_result(JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }));
@@ -397,7 +453,7 @@ pub async fn resolve_youtube_json(
 
     let client = shared_http_client()?.clone();
     let handle = tokio::runtime::Handle::current();
-    let input_json = serde_json::json!({ "url": url, "opts": opts }).to_string();
+    let input_json = input.to_string();
 
     // Locate `ui/js/youtube.js` relative to repo root (or AURALIS_JS_ROOT override).
     let js_root = std::env::var("AURALIS_JS_ROOT")
@@ -455,6 +511,22 @@ pub async fn resolve_youtube_url(
 #[cfg(not(feature = "quickjs-resolver"))]
 pub async fn resolve_youtube_json(
     _url: &str,
+    _opts: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    Err("QuickJS-ng resolver is not enabled in this build (compile with --features quickjs-resolver)".to_string())
+}
+
+#[cfg(not(feature = "quickjs-resolver"))]
+pub async fn search_youtube(
+    _query: &str,
+    _opts: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    Err("QuickJS-ng resolver is not enabled in this build (compile with --features quickjs-resolver)".to_string())
+}
+
+#[cfg(not(feature = "quickjs-resolver"))]
+pub async fn get_youtube_playlist(
+    _playlist_id_or_url: &str,
     _opts: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     Err("QuickJS-ng resolver is not enabled in this build (compile with --features quickjs-resolver)".to_string())
