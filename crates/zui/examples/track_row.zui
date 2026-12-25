@@ -1,0 +1,19 @@
+// Sample Auralis track row view in .zui DSL.
+view track_row(track: &TrackView, is_playing: bool) {
+    row(
+        id: {track.id},
+        h: 56px,
+        gap: 12px,
+        pad: (6px, 12px),
+        radius: 8px,
+        bg: {if is_playing { 0x2428_3bffu32 } else { 0x0000_0000u32 }},
+        on_click: PlayTrack(track.id)
+    ) {
+        image(w: 44px, h: 44px, radius: 6px, src: {track.cover_tex});
+        col(grow: 1, gap: 2px) {
+            text(size: 14, color: {if is_playing { 0x7aa2_f7ffu32 } else { 0xe6e6_ebffu32 }}) {&track.title};
+            text(size: 12, color: #9aa5ce) {&track.artist};
+        }
+        text(size: 12, color: #565f89) {&track.duration};
+    }
+}

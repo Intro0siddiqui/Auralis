@@ -1,0 +1,17 @@
+[package]
+name = "zui"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal static AOT UI DSL compiler and flat-arena runtime targeting z-graphics"
+
+[features]
+default = []
+link-zgraphics = []
+
+[lib]
+name = "zui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zui-codegen"
+path = "src/bin/zui-codegen.rs"
