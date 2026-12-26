@@ -192,12 +192,12 @@ fn codegen_compiles_track_row_zui() {
 }
 
 #[test]
-fn font_atlas_shelf_packing_rgba_and_dirty_flag() {
+fn font_atlas_shelf_packing_r8_and_dirty_flag() {
     use zui::atlas::FontAtlas;
 
     let mut atlas = FontAtlas::new(128, 128);
     assert!(atlas.is_dirty());
-    assert_eq!(atlas.pixels().len(), 128 * 128 * 4);
+    assert_eq!(atlas.pixels().len(), 128 * 128);
 
     let g_a = atlas.glyph_or_insert('A', 12.0);
     assert!(g_a.width > 0.0 && g_a.height > 0.0);
@@ -205,17 +205,11 @@ fn font_atlas_shelf_packing_rgba_and_dirty_flag() {
     assert!(g_a.v0 >= 0.0 && g_a.v1 <= 1.0 && g_a.v0 < g_a.v1);
     assert!(!atlas.overflowed());
 
-    // Every pixel must encode [cov, cov, cov, cov] so ui_sdf.frag max(r, a) == cov.
-    let mut saw_nonzero = false;
-    for px in atlas.pixels().chunks_exact(4) {
-        assert_eq!(px[0], px[1]);
-        assert_eq!(px[1], px[2]);
-        assert_eq!(px[2], px[3]);
-        if px[0] > 0 {
-            saw_nonzero = true;
-        }
-    }
-    assert!(saw_nonzero, "expected non-zero coverage pixels for 'A'");
+    // Single-channel R8 coverage buffer (1 byte/pixel).
+    assert!(
+        atlas.pixels().iter().any(|&cov| cov > 0),
+        "expected non-zero coverage pixels for 'A'"
+    );
 
     atlas.mark_clean();
     assert!(!atlas.is_dirty());
@@ -329,6 +323,10 @@ fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
     assert_eq!(pc.screen_height, 112.0);
     assert!((pc.opacity - 0.9).abs() < 1e-6);
 
+    assert!(renderer.backend.commands.iter().any(|c| matches!(
+        c,
+        RecordedCmd::UploadAtlas { width: 256, height: 256, byte_len: 65536 }
+    )));
     assert!(renderer
         .backend
         .commands

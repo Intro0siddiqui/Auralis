@@ -51,6 +51,7 @@ pub enum TextureFormat {
     Yuv420_3Plane = 1,
     Nv12_2Plane = 2,
     P010_10bit = 3,
+    R8Unorm = 4,
 }
 
 #[repr(C)]

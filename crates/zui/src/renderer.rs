@@ -39,7 +39,7 @@ pub struct FrameStats {
 
 /// Abstract backend for driving the `zui` UI SDF frame loop.
 pub trait RenderBackend {
-    fn upload_atlas(&mut self, width: u32, height: u32, rgba8: &[u8]) -> Result<(), RenderError>;
+    fn upload_atlas(&mut self, width: u32, height: u32, r8: &[u8]) -> Result<(), RenderError>;
     fn upload_vertices(&mut self, vertices: &[UiSdfVertex]) -> Result<(), RenderError>;
     fn begin_frame(
         &mut self,
@@ -174,12 +174,12 @@ impl MockBackend {
 }
 
 impl RenderBackend for MockBackend {
-    fn upload_atlas(&mut self, width: u32, height: u32, rgba8: &[u8]) -> Result<(), RenderError> {
+    fn upload_atlas(&mut self, width: u32, height: u32, r8: &[u8]) -> Result<(), RenderError> {
         self.atlas_uploads += 1;
         self.commands.push(RecordedCmd::UploadAtlas {
             width,
             height,
-            byte_len: rgba8.len(),
+            byte_len: r8.len(),
         });
         Ok(())
     }
@@ -326,7 +326,7 @@ impl ZGraphicsBackend {
 
 #[cfg(feature = "link-zgraphics")]
 impl RenderBackend for ZGraphicsBackend {
-    fn upload_atlas(&mut self, width: u32, height: u32, rgba8: &[u8]) -> Result<(), RenderError> {
+    fn upload_atlas(&mut self, width: u32, height: u32, r8: &[u8]) -> Result<(), RenderError> {
         use crate::runtime::TEX_FONT_ATLAS;
         use crate::zgraphics_abi::{
             TextureDesc, TextureFormat, ZG_CreateTexture, ZG_DestroyTexture, ZG_FILTER_LINEAR,
@@ -339,7 +339,7 @@ impl RenderBackend for ZGraphicsBackend {
                 unsafe { ZG_DestroyTexture(self.surface, self.atlas_texture) };
             }
             let desc = TextureDesc {
-                format: TextureFormat::R8G8B8A8Unorm,
+                format: TextureFormat::R8Unorm,
                 width,
                 height,
                 external_handle: std::ptr::null_mut(),
@@ -368,8 +368,8 @@ impl RenderBackend for ZGraphicsBackend {
             ZG_UploadTexture(
                 self.surface,
                 self.atlas_texture,
-                rgba8.as_ptr() as *const c_void,
-                rgba8.len(),
+                r8.as_ptr() as *const c_void,
+                r8.len(),
             )
         };
         if !ok {

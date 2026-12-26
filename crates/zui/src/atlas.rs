@@ -1,12 +1,11 @@
-//! Shelf-packed RGBA8 font atlas with pluggable `GlyphRasterizer` trait and
-//! a zero-dependency built-in 8x8 ASCII bitmap rasterizer.
+//! Shelf-packed R8 (`R8_Unorm`, 1 byte/pixel) font atlas with pluggable
+//! `GlyphRasterizer` trait and a zero-dependency built-in 8x8 ASCII bitmap
+//! rasterizer.
 //!
-//! Pixel format note: `z-graphics` only exposes `R8G8B8A8_Unorm` for textures,
-//! and `shaders/ui_sdf.frag` Mode 1 evaluates:
-//! `float glyphAlpha = max(texSample.r, texSample.a);`
-//! `float sharpAlpha = smoothstep(0.35, 0.65, glyphAlpha);`
-//! Therefore every texel is stored as `[cov, cov, cov, cov]` (NOT
-//! `[255, 255, 255, cov]`, which would force `max(r, a) == 1.0`).
+//! Pixel format note: `z-graphics` creates `R8_Unorm` image views with a
+//! `(r, r, r, r)` component swizzle so `shaders/ui_sdf.frag` Mode 1
+//! (`max(texSample.r, texSample.a)`) reads coverage directly at 1/4 the
+//! VRAM and upload bandwidth of RGBA8.
 
 use crate::runtime::TextMeasurer;
 use std::collections::HashMap;
@@ -58,7 +57,7 @@ pub struct GlyphQuad {
     pub uv: [f32; 4],
 }
 
-/// Shelf-packed RGBA8 font atlas.
+/// Shelf-packed R8 (`R8_Unorm`) font atlas.
 pub struct FontAtlas {
     width: u32,
     height: u32,
@@ -91,7 +90,7 @@ impl FontAtlas {
             width: w,
             height: h,
             padding: 1,
-            pixels: vec![0u8; (w as usize) * (h as usize) * 4],
+            pixels: vec![0u8; (w as usize) * (h as usize)],
             cursor_x: 1,
             cursor_y: 1,
             shelf_h: 0,
@@ -112,7 +111,7 @@ impl FontAtlas {
         self.height
     }
 
-    /// Raw RGBA8 pixels (`width * height * 4` bytes).
+    /// Raw single-channel R8 coverage pixels (`width * height` bytes).
     #[inline]
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
@@ -198,19 +197,14 @@ impl FontAtlas {
 
         for row in 0..gh {
             let src_start = (row * gw) as usize;
-            let dst_row_offset = ((dst_y + row) * self.width + dst_x) as usize * 4;
+            let dst_row_offset = ((dst_y + row) * self.width + dst_x) as usize;
             for col in 0..gw {
                 let cov = glyph
                     .bitmap
                     .get(src_start + col as usize)
                     .copied()
                     .unwrap_or(0);
-                let px = dst_row_offset + (col as usize) * 4;
-                // Store [cov, cov, cov, cov] for ui_sdf.frag Mode 1: max(r, a).
-                self.pixels[px] = cov;
-                self.pixels[px + 1] = cov;
-                self.pixels[px + 2] = cov;
-                self.pixels[px + 3] = cov;
+                self.pixels[dst_row_offset + col as usize] = cov;
             }
         }
 
