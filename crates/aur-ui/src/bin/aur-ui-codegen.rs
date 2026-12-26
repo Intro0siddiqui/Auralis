@@ -1,4 +1,4 @@
-//! Standalone CLI for ahead-of-time `.zui` → `.rs` compilation (usable from `build.rs`).
+//! Standalone CLI for ahead-of-time `.aui` → `.rs` compilation (usable from `build.rs`).
 
 use std::env;
 use std::fs;
@@ -7,7 +7,7 @@ use std::process;
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() != 3 {
-        eprintln!("usage: zui-codegen <input.zui> <output.rs>");
+        eprintln!("usage: aur-ui-codegen <input.aui> <output.rs>");
         process::exit(2);
     }
     let input_path = &args[1];
@@ -18,7 +18,7 @@ fn main() {
         process::exit(1);
     });
 
-    let rust = zui::codegen::compile_to_rust(&src, input_path).unwrap_or_else(|e| {
+    let rust = aur_ui::codegen::compile_to_rust(&src, input_path).unwrap_or_else(|e| {
         eprintln!("{input_path}: {e}");
         process::exit(1);
     });

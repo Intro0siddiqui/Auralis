@@ -1,9 +1,9 @@
-use zui::codegen::compile_to_rust;
-use zui::runtime::{
+use aur_ui::codegen::compile_to_rust;
+use aur_ui::runtime::{
     flags, CachedTextMeasurer, EventSlot, Kind, RawHitEvent, UiFrame, UiInputState, UiNode,
     TEX_FONT_ATLAS, TEX_NONE,
 };
-use zui::zgraphics_abi::{
+use aur_ui::zgraphics_abi::{
     ui_sdf_vertex_attributes, ui_sdf_vertex_binding, PushConstants, UiSdfVertex, MODE_FONT_GLYPH,
     MODE_ROUNDED_BOX, MODE_TEXTURED_QUAD, VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_R32G32_SFLOAT,
 };
@@ -180,9 +180,9 @@ fn reverse_z_order_hit_testing_and_slider_drag() {
 }
 
 #[test]
-fn codegen_compiles_track_row_zui() {
-    let src = include_str!("../examples/track_row.zui");
-    let generated = compile_to_rust(src, "examples/track_row.zui").expect("valid .zui");
+fn codegen_compiles_track_row_aui() {
+    let src = include_str!("../examples/track_row.aui");
+    let generated = compile_to_rust(src, "examples/track_row.aui").expect("valid .aui");
     assert!(generated.contains("pub enum UiEvent"));
     assert!(generated.contains("PlayTrack { id: u64 }"));
     assert!(generated.contains("pub fn build_track_row(f: &mut UiFrame, parent: NodeIdx, track: &TrackView, is_playing: bool) -> NodeIdx"));
@@ -193,7 +193,7 @@ fn codegen_compiles_track_row_zui() {
 
 #[test]
 fn font_atlas_shelf_packing_r8_and_dirty_flag() {
-    use zui::atlas::FontAtlas;
+    use aur_ui::atlas::FontAtlas;
 
     let mut atlas = FontAtlas::new(128, 128);
     assert!(atlas.is_dirty());
@@ -227,7 +227,7 @@ fn font_atlas_shelf_packing_r8_and_dirty_flag() {
 
 #[test]
 fn emit_batches_with_atlas_emits_per_glyph_quads() {
-    use zui::atlas::FontAtlas;
+    use aur_ui::atlas::FontAtlas;
 
     let mut atlas = FontAtlas::new(256, 256);
     let mut f = UiFrame::new(400.0, 60.0, 1.0);
@@ -264,8 +264,8 @@ fn emit_batches_with_atlas_emits_per_glyph_quads() {
 
 #[test]
 fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
-    use zui::atlas::FontAtlas;
-    use zui::renderer::{MockBackend, RecordedCmd, ZGraphicsRenderer};
+    use aur_ui::atlas::FontAtlas;
+    use aur_ui::renderer::{MockBackend, RecordedCmd, ZGraphicsRenderer};
 
     let mut atlas = FontAtlas::new(256, 256);
     let mut renderer = ZGraphicsRenderer::new(MockBackend::new());
@@ -356,7 +356,7 @@ fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
 
 #[test]
 fn custom_glyph_rasterizer_plugs_into_atlas() {
-    use zui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
+    use aur_ui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
 
     struct SolidBoxRasterizer;
     impl GlyphRasterizer for SolidBoxRasterizer {
@@ -385,7 +385,7 @@ fn custom_glyph_rasterizer_plugs_into_atlas() {
 
 #[test]
 fn virtual_window_and_clamp_scroll_y_edge_cases() {
-    use zui::runtime::{clamp_scroll_y, virtual_window};
+    use aur_ui::runtime::{clamp_scroll_y, virtual_window};
 
     // clamp_scroll_y edge cases
     assert_eq!(clamp_scroll_y(-20.0, 500.0, 200.0), 0.0);
@@ -495,8 +495,8 @@ fn scroll_container_offset_scissor_clipping_and_wheel_hit_test() {
 
 #[test]
 fn text_input_focus_editing_utf8_and_caret_emission() {
-    use zui::atlas::FontAtlas;
-    use zui::runtime::{KeyEvent, TextInputState};
+    use aur_ui::atlas::FontAtlas;
+    use aur_ui::runtime::{KeyEvent, TextInputState};
 
     let key = |keysym: u32| KeyEvent {
         scancode: 0,
@@ -641,9 +641,9 @@ fn text_input_focus_editing_utf8_and_caret_emission() {
 }
 
 #[test]
-fn codegen_compiles_search_list_zui() {
-    let src = include_str!("../examples/search_list.zui");
-    let generated = compile_to_rust(src, "examples/search_list.zui").expect("valid .zui");
+fn codegen_compiles_search_list_aui() {
+    let src = include_str!("../examples/search_list.aui");
+    let generated = compile_to_rust(src, "examples/search_list.aui").expect("valid .aui");
     assert!(generated.contains("pub enum UiEvent"));
     assert!(generated.contains("FocusSearch,"));
     assert!(generated.contains("ScrollResults { delta_y: f32 },"));
@@ -660,9 +660,9 @@ fn codegen_compiles_search_list_zui() {
 
 
 #[test]
-fn codegen_compiles_auralis_shell_zui() {
-    let src = include_str!("../examples/auralis_shell.zui");
-    let generated = compile_to_rust(src, "examples/auralis_shell.zui").expect("valid auralis_shell.zui");
+fn codegen_compiles_auralis_shell_aui() {
+    let src = include_str!("../examples/auralis_shell.aui");
+    let generated = compile_to_rust(src, "examples/auralis_shell.aui").expect("valid auralis_shell.aui");
     assert!(generated.contains("pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) -> NodeIdx"));
     for ev in [
         "SelectNav { id: u64 }",
@@ -686,7 +686,7 @@ fn codegen_compiles_auralis_shell_zui() {
 
 #[test]
 fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
-    use zui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
+    use aur_ui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
 
     struct GrayscaleTestRasterizer;
 
@@ -750,10 +750,10 @@ fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
 
 #[test]
 fn android_touch_drag_scroll_and_ime_visibility_transitions() {
-    use zui::atlas::FontAtlas;
-    use zui::runtime::{clamp_scroll_y, virtual_window, KeyEvent, TextInputState};
-    use zui::window::{ImeVisibilityTracker, XKB_KEY_ESCAPE};
-    use zui::zgraphics_abi::{
+    use aur_ui::atlas::FontAtlas;
+    use aur_ui::runtime::{clamp_scroll_y, virtual_window, KeyEvent, TextInputState};
+    use aur_ui::window::{ImeVisibilityTracker, XKB_KEY_ESCAPE};
+    use aur_ui::zgraphics_abi::{
         ZG_TOUCH_ACTION_CANCEL, ZG_TOUCH_ACTION_DOWN, ZG_TOUCH_ACTION_MOVE, ZG_TOUCH_ACTION_UP,
     };
 

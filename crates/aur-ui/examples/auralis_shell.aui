@@ -1,4 +1,4 @@
-// Auralis v2 native shell screen in .zui DSL.
+// Auralis v2 native shell screen in .aui DSL.
 // Uses Deep Metallic Obsidian design tokens from ui/styles/tokens.css:
 // bg-0 #020406, bg-1 #06090e, bg-2 #0b1017, bg-3 #121924,
 // text-1 #f8fafc, text-2 #b4bfcc, text-3 #737d8c,

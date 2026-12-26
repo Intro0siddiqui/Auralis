@@ -1,4 +1,4 @@
-//! Minimal standalone `.zui` → Rust AOT compiler (zero proc-macros, `std`-only).
+//! Minimal standalone `.aui` → Rust AOT compiler (zero proc-macros, `std`-only).
 
 use std::fmt::Write as _;
 
@@ -25,7 +25,7 @@ impl std::fmt::Display for CompileError {
 impl std::error::Error for CompileError {}
 
 #[derive(Debug)]
-pub struct ZuiFile {
+pub struct AuiFile {
     pub views: Vec<ViewDecl>,
 }
 
@@ -200,7 +200,7 @@ impl<'a> Parser<'a> {
             Ok(())
         } else {
             Err(self.err(
-                "ZUI001",
+                "AUI001",
                 format!("expected '{}'", expected as char),
                 self.pos,
             ))
@@ -219,7 +219,7 @@ impl<'a> Parser<'a> {
             }
         }
         if self.pos == start {
-            return Err(self.err("ZUI001", "expected identifier", start));
+            return Err(self.err("AUI001", "expected identifier", start));
         }
         Ok(self.src[start..self.pos].to_string())
     }
@@ -247,7 +247,7 @@ impl<'a> Parser<'a> {
                 out.push(b as char);
             }
         }
-        Err(self.err("ZUI002", "unterminated string literal", self.pos))
+        Err(self.err("AUI002", "unterminated string literal", self.pos))
     }
 
     /// Reads balanced Rust tokens inside `{ ... }` (consumes outer `{` and `}`).
@@ -285,7 +285,7 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
         }
-        Err(self.err("ZUI002", "unclosed '{' expression", open_pos))
+        Err(self.err("AUI002", "unclosed '{' expression", open_pos))
     }
 
     /// Reads balanced tokens up to one of `stops` at nesting depth 0.
@@ -328,7 +328,7 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
         }
-        Err(self.err("ZUI002", "unexpected EOF while reading expression", start))
+        Err(self.err("AUI002", "unexpected EOF while reading expression", start))
     }
 
     fn parse_number_px(&mut self) -> Result<f32, CompileError> {
@@ -345,7 +345,7 @@ impl<'a> Parser<'a> {
         let num_str = &self.src[start..self.pos];
         let val: f32 = num_str
             .parse()
-            .map_err(|_| self.err("ZUI011", format!("invalid number '{num_str}'"), start))?;
+            .map_err(|_| self.err("AUI011", format!("invalid number '{num_str}'"), start))?;
         if self.src[self.pos..].starts_with("px") {
             self.pos += 2;
         }
@@ -363,26 +363,26 @@ impl<'a> Parser<'a> {
         match hex.len() {
             6 => {
                 let rgb = u32::from_str_radix(hex, 16)
-                    .map_err(|_| self.err("ZUI011", "invalid hex color", start))?;
+                    .map_err(|_| self.err("AUI011", "invalid hex color", start))?;
                 Ok((rgb << 8) | 0xff)
             }
             8 => u32::from_str_radix(hex, 16)
-                .map_err(|_| self.err("ZUI011", "invalid hex color", start)),
-            _ => Err(self.err("ZUI011", "expected #RRGGBB or #RRGGBBAA color", start)),
+                .map_err(|_| self.err("AUI011", "invalid hex color", start)),
+            _ => Err(self.err("AUI011", "expected #RRGGBB or #RRGGBBAA color", start)),
         }
     }
 
-    fn parse_file(&mut self) -> Result<ZuiFile, CompileError> {
+    fn parse_file(&mut self) -> Result<AuiFile, CompileError> {
         let mut views = Vec::new();
         while self.peek().is_some() {
             let kw_pos = self.pos;
             let kw = self.parse_ident()?;
             if kw != "view" {
-                return Err(self.err("ZUI001", format!("expected 'view', found '{kw}'"), kw_pos));
+                return Err(self.err("AUI001", format!("expected 'view', found '{kw}'"), kw_pos));
             }
             views.push(self.parse_view(kw_pos)?);
         }
-        Ok(ZuiFile { views })
+        Ok(AuiFile { views })
     }
 
     fn parse_view(&mut self, start: usize) -> Result<ViewDecl, CompileError> {
@@ -413,7 +413,7 @@ impl<'a> Parser<'a> {
         let mut stmts = Vec::new();
         while self.peek() != Some(b'}') {
             if self.peek().is_none() {
-                return Err(self.err("ZUI002", "unclosed block '{'", self.pos));
+                return Err(self.err("AUI002", "unclosed block '{'", self.pos));
             }
             stmts.push(self.parse_stmt()?);
         }
@@ -462,7 +462,7 @@ impl<'a> Parser<'a> {
                 let in_pos = self.pos;
                 let in_kw = self.parse_ident()?;
                 if in_kw != "in" {
-                    return Err(self.err("ZUI001", "expected 'in' after for binding", in_pos));
+                    return Err(self.err("AUI001", "expected 'in' after for binding", in_pos));
                 }
                 let iter = self.parse_until(&[b'{'])?;
                 let body = self.parse_block()?;
@@ -475,7 +475,7 @@ impl<'a> Parser<'a> {
             }
             other => {
                 let kind = NodeKind::from_ident(other).ok_or_else(|| {
-                    self.err("ZUI001", format!("unknown node kind '{other}'"), start)
+                    self.err("AUI001", format!("unknown node kind '{other}'"), start)
                 })?;
                 Ok(Stmt::Node(self.parse_node(kind, start)?))
             }
@@ -586,7 +586,7 @@ impl<'a> Parser<'a> {
                     [a] => [*a, *a, *a, *a],
                     [v, h] => [*v, *h, *v, *h],
                     [t, r, b, l] => [*t, *r, *b, *l],
-                    _ => return Err(self.err("ZUI011", "pad expects 1, 2, or 4 values", self.pos)),
+                    _ => return Err(self.err("AUI011", "pad expects 1, 2, or 4 values", self.pos)),
                 };
                 Ok(PropVal::Pad(pad))
             }
@@ -608,13 +608,13 @@ impl<'a> Parser<'a> {
                     "true" => Ok(PropVal::Bool(true)),
                     "false" => Ok(PropVal::Bool(false)),
                     _ => Err(self.err(
-                        "ZUI011",
+                        "AUI011",
                         format!("unexpected value '{ident}' for property '{pname}' (wrap Rust expressions in {{ ... }})"),
                         id_pos,
                     )),
                 }
             }
-            None => Err(self.err("ZUI002", "unexpected EOF in property value", self.pos)),
+            None => Err(self.err("AUI002", "unexpected EOF in property value", self.pos)),
         }
     }
 }
@@ -635,12 +635,12 @@ struct EventDef {
     tag: u16,
 }
 
-/// Parse `.zui` source into an AST.
-pub fn parse(src: &str) -> Result<ZuiFile, CompileError> {
+/// Parse `.aui` source into an AST.
+pub fn parse(src: &str) -> Result<AuiFile, CompileError> {
     Parser::new(src).parse_file()
 }
 
-/// Compile `.zui` source into plain, readable Rust source code.
+/// Compile `.aui` source into plain, readable Rust source code.
 pub fn compile_to_rust(src: &str, source_label: &str) -> Result<String, CompileError> {
     let parser = Parser::new(src);
     let file = parse(src)?;
@@ -651,8 +651,8 @@ pub fn compile_to_rust(src: &str, source_label: &str) -> Result<String, CompileE
     }
 
     let mut out = String::new();
-    let _ = writeln!(out, "// @generated by zui-codegen from {source_label} — do not edit manually.");
-    let _ = writeln!(out, "use zui::runtime::{{flags, EventSlot, Kind, NodeIdx, RawHitEvent, UiFrame, UiNode, NO_NODE}};\n");
+    let _ = writeln!(out, "// @generated by aur-ui-codegen from {source_label} — do not edit manually.");
+    let _ = writeln!(out, "use aur_ui::runtime::{{flags, EventSlot, Kind, NodeIdx, RawHitEvent, UiFrame, UiNode, NO_NODE}};\n");
 
     if !events.is_empty() {
         let _ = writeln!(out, "#[derive(Clone, Copy, Debug, PartialEq)]");
@@ -853,7 +853,7 @@ fn emit_stmt(
             let idx = *counter;
             *counter += 1;
             let (line, col) = parser.line_col(node.span.start);
-            let _ = writeln!(out, "{pad}// zui:{source_label}:{line}:{col}");
+            let _ = writeln!(out, "{pad}// aur-ui:{source_label}:{line}:{col}");
 
             let mut id_expr = format!("f.hash_id({parent_key_var}, {}u64)", idx + 1);
             let mut w_expr = "0.0f32".to_string();
@@ -1012,7 +1012,7 @@ fn emit_stmt(
                     }
                     other => {
                         return Err(parser.err(
-                            "ZUI012",
+                            "AUI012",
                             format!("unknown property '{other}'"),
                             p.span.start,
                         ));

@@ -1,9 +1,9 @@
-//! Minimal demo wiring a `track_row.zui`-equivalent view, `FontAtlas`, and
+//! Minimal demo wiring a `track_row.aui`-equivalent view, `FontAtlas`, and
 //! `ZGraphicsRenderer` (using `MockBackend` by default so it runs headlessly).
 
-use zui::atlas::FontAtlas;
-use zui::renderer::{MockBackend, ZGraphicsRenderer};
-use zui::runtime::{flags, Kind, UiFrame, UiNode};
+use aur_ui::atlas::FontAtlas;
+use aur_ui::renderer::{MockBackend, ZGraphicsRenderer};
+use aur_ui::runtime::{flags, Kind, UiFrame, UiNode};
 
 struct TrackView<'a> {
     id: u64,

@@ -1,5 +1,5 @@
 [package]
-name = "zui"
+name = "aur-ui"
 version = "0.1.0"
 edition = "2021"
 description = "Minimal static AOT UI DSL compiler and flat-arena runtime targeting z-graphics"
@@ -13,9 +13,9 @@ ttf-fonts = ["dep:fontdue"]
 fontdue = { version = "0.9", optional = true }
 
 [lib]
-name = "zui"
+name = "aur_ui"
 path = "src/lib.rs"
 
 [[bin]]
-name = "zui-codegen"
-path = "src/bin/zui-codegen.rs"
+name = "aur-ui-codegen"
+path = "src/bin/aur-ui-codegen.rs"

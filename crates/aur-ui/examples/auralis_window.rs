@@ -1,4 +1,4 @@
-//! Auralis v2 native shell runner powered by `auralis_shell.zui` + `crates/zui`.
+//! Auralis v2 native shell runner powered by `auralis_shell.aui` + `crates/aur-ui`.
 //!
 //! - Default features (`cargo run --example auralis_window`): runs a 4-frame
 //!   headless dry-run with `MockBackend` + `WindowEventQueue`, verifying
@@ -6,13 +6,13 @@
 //!   controls.
 //! - With `--features link-zgraphics`:
 //!   `auralis_window <ui_sdf.vert.spv> <ui_sdf.frag.spv>` opens a real
-//!   `z-graphics` window rendering `auralis_shell.zui`.
+//!   `z-graphics` window rendering `auralis_shell.aui`.
 
-use zui::atlas::FontAtlas;
-use zui::runtime::{
+use aur_ui::atlas::FontAtlas;
+use aur_ui::runtime::{
     clamp_scroll_y, virtual_window, TextInputState, TextMeasurer, UiFrame, UiInputState, NO_NODE,
 };
-use zui::window::{WindowConfig, WindowEvent};
+use aur_ui::window::{WindowConfig, WindowEvent};
 
 pub struct NavItem {
     pub id: u64,
@@ -90,9 +90,9 @@ struct AuralisShellApp {
     progress: f32,
     volume: f32,
     input: UiInputState,
-    hits: Vec<zui::runtime::RawHitEvent>,
+    hits: Vec<aur_ui::runtime::RawHitEvent>,
     events_dispatched: usize,
-    ime: zui::window::ImeVisibilityTracker,
+    ime: aur_ui::window::ImeVisibilityTracker,
 }
 
 impl AuralisShellApp {
@@ -148,7 +148,7 @@ impl AuralisShellApp {
             input: UiInputState::default(),
             hits: Vec::new(),
             events_dispatched: 0,
-            ime: zui::window::ImeVisibilityTracker::new(),
+            ime: aur_ui::window::ImeVisibilityTracker::new(),
         }
     }
 
@@ -204,7 +204,7 @@ impl AuralisShellApp {
                     pressed,
                     modifiers,
                 } => {
-                    self.input.key_events.push(zui::runtime::KeyEvent {
+                    self.input.key_events.push(aur_ui::runtime::KeyEvent {
                         scancode: *scancode,
                         keysym: *keysym,
                         pressed: *pressed,
@@ -373,8 +373,8 @@ fn format_mmss(total_secs: u32) -> String {
 
 #[cfg(not(feature = "link-zgraphics"))]
 fn main() {
-    use zui::renderer::{MockBackend, ZGraphicsRenderer};
-    use zui::window::WindowEventQueue;
+    use aur_ui::renderer::{MockBackend, ZGraphicsRenderer};
+    use aur_ui::window::WindowEventQueue;
 
     let cfg = WindowConfig {
         title: "Auralis v2".into(),
@@ -448,7 +448,7 @@ fn main() {
 
 #[cfg(feature = "link-zgraphics")]
 fn main() {
-    use zui::window::ZgWindowRunner;
+    use aur_ui::window::ZgWindowRunner;
 
     let mut args = std::env::args().skip(1);
     let vert_path = args
@@ -468,7 +468,7 @@ fn main() {
     let mut app = AuralisShellApp::new();
     let mut atlas = FontAtlas::new(512, 512);
 
-    let mut measurer = zui::runtime::CachedTextMeasurer::new();
+    let mut measurer = aur_ui::runtime::CachedTextMeasurer::new();
     runner
         .run(&mut atlas, |frame, events, _dpi| {
             let _ = app.step_frame(frame, &mut measurer, events);

@@ -1,4 +1,4 @@
-// Sample searchable virtualized list view in .zui DSL.
+// Sample searchable virtualized list view in .aui DSL.
 view search_list(query: &str, query_focused: bool, scroll_y: f32, items: &[TrackView]) {
     col(gap: 8px, pad: (12px, 12px), bg: #1a1b26) {
         input(

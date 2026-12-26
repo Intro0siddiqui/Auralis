@@ -37,7 +37,7 @@ pub struct FrameStats {
     pub draw_calls: u32,
 }
 
-/// Abstract backend for driving the `zui` UI SDF frame loop.
+/// Abstract backend for driving the `aur-ui` UI SDF frame loop.
 pub trait RenderBackend {
     fn upload_atlas(&mut self, width: u32, height: u32, r8: &[u8]) -> Result<(), RenderError>;
     fn upload_vertices(&mut self, vertices: &[UiSdfVertex]) -> Result<(), RenderError>;
@@ -300,7 +300,7 @@ impl ZGraphicsBackend {
         })
     }
 
-    /// Registers an external texture handle (e.g. album art) for a `zui` `tex_id`.
+    /// Registers an external texture handle (e.g. album art) for a `aur-ui` `tex_id`.
     pub fn register_texture(&mut self, tex_id: u32, tex: crate::zgraphics_abi::ZgTexture) {
         self.textures.insert(tex_id, tex);
     }

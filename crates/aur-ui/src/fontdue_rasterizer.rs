@@ -1,6 +1,6 @@
 //! Optional `fontdue`-backed TrueType/OpenType glyph rasterizer.
 //!
-//! Enabled via the `ttf-fonts` Cargo feature. Keeps `zui` strictly `std`-only
+//! Enabled via the `ttf-fonts` Cargo feature. Keeps `aur-ui` strictly `std`-only
 //! with zero external dependencies when built with default features.
 //!
 //! Produces single-channel R8 (`0..=255`) coverage bitmaps directly for

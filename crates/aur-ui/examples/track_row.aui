@@ -1,4 +1,4 @@
-// Sample Auralis track row view in .zui DSL.
+// Sample Auralis track row view in .aui DSL.
 view track_row(track: &TrackView, is_playing: bool) {
     row(
         id: {track.id},
