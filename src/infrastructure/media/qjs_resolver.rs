@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 /// Exact-match hosts permitted for native HTTP fetch and resolver egress.
+#[allow(dead_code)]
 const HTTP_FETCH_ALLOWED_HOSTS: &[&str] = &[
     "www.youtube.com",
     "music.youtube.com",
@@ -22,6 +23,7 @@ const HTTP_FETCH_ALLOWED_HOSTS: &[&str] = &[
 ];
 
 /// Subdomain-suffix hosts (`<anything>.suffix`) permitted for egress.
+#[allow(dead_code)]
 const HTTP_FETCH_ALLOWED_SUFFIXES: &[&str] = &[
     "googlevideo.com",
     "ytimg.com",
@@ -32,6 +34,7 @@ const HTTP_FETCH_ALLOWED_SUFFIXES: &[&str] = &[
 
 /// Check whether `host` is on the native-fetch egress allowlist
 /// (dot-boundary suffix match; case-insensitive; trailing dot tolerated).
+#[allow(dead_code)]
 pub(crate) fn host_is_allowed_egress(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
     if HTTP_FETCH_ALLOWED_HOSTS.contains(&host.as_str()) {
@@ -46,6 +49,7 @@ pub(crate) fn host_is_allowed_egress(host: &str) -> bool {
 
 /// Reject hosts that are literal private/loopback/link-local IP addresses
 /// (cloud metadata endpoints, internal services, localhost).
+#[allow(dead_code)]
 pub(crate) fn ensure_not_private_ip_host(host: &str) -> Result<(), String> {
     use std::net::IpAddr;
 
@@ -88,6 +92,7 @@ pub(crate) fn ensure_not_private_ip_host(host: &str) -> Result<(), String> {
 
 /// Shared connection-pooled async HTTP client used by both `http_fetch` and
 /// the headless QuickJS-ng resolver.
+#[allow(dead_code)]
 pub(crate) fn shared_http_client() -> Result<&'static Client, String> {
     static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
     CLIENT

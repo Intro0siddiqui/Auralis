@@ -31,8 +31,17 @@ pub use infrastructure::media::{
 };
 
 // ============================================================================
-// Application Layer - Tauri Commands
+// Native UI Shell (aur-ui + z-graphics, zero Tauri)
 // ============================================================================
+#[cfg(feature = "native-ui")]
+pub mod native_app;
+#[cfg(feature = "native-ui")]
+pub use native_app::NativeAuralisApp;
+
+// ============================================================================
+// Application Layer - Legacy Tauri Commands (opt-in via `tauri-ui` feature)
+// ============================================================================
+#[cfg(feature = "tauri-ui")]
 pub mod commands;
 
 // ============================================================================
@@ -43,17 +52,22 @@ pub mod templates;
 // ============================================================================
 // Main Application Builder
 // ============================================================================
+#[cfg(feature = "tauri-ui")]
 use std::sync::Arc;
+#[cfg(feature = "tauri-ui")]
 use tauri::Manager;
+#[cfg(feature = "tauri-ui")]
 use tracing::info;
 
-/// Auralis Application Builder
+/// Legacy Tauri Application Builder (opt-in via `--no-default-features --features tauri-ui`)
+#[cfg(feature = "tauri-ui")]
 ///
 /// This struct provides a fluent interface for building and configuring
 /// the Tauri application with all necessary plugins, commands, and
 /// global state management.
 pub struct AuralisApp;
 
+#[cfg(feature = "tauri-ui")]
 impl AuralisApp {
     /// Run the Tauri application
     pub fn run() {
@@ -440,9 +454,17 @@ impl AuralisApp {
     }
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[cfg_attr(all(feature = "tauri-ui", mobile), tauri::mobile_entry_point)]
 pub fn run() {
-    AuralisApp::run()
+    #[cfg(feature = "native-ui")]
+    {
+        NativeAuralisApp::run();
+        return;
+    }
+    #[cfg(all(feature = "tauri-ui", not(feature = "native-ui")))]
+    {
+        AuralisApp::run();
+    }
 }
 
 /// Android-only helpers for seeding the `ndk_context` global consumed by the

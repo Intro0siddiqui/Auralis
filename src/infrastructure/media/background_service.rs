@@ -14,8 +14,9 @@ use std::sync::Arc;
 #[cfg(target_os = "android")]
 use std::sync::OnceLock;
 use std::time::Duration;
+#[cfg(feature = "tauri-ui")]
 use tauri::AppHandle;
-#[cfg(target_os = "android")]
+#[cfg(all(feature = "tauri-ui", target_os = "android"))]
 use tauri::Emitter;
 use tracing::debug;
 #[cfg(target_os = "android")]
@@ -57,10 +58,11 @@ static VM: OnceLock<Option<JavaVM>> = OnceLock::new();
 /// The audio player and app handle used by the JNI command dispatcher.
 #[cfg(target_os = "android")]
 static PLAYER: OnceLock<Arc<AudioPlayer>> = OnceLock::new();
-#[cfg(target_os = "android")]
+#[cfg(all(feature = "tauri-ui", target_os = "android"))]
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
-/// Attach the bridge to the live player + app handle (called once from setup).
+/// Attach the bridge to the live player + Tauri app handle (called once from Tauri setup).
+#[cfg(feature = "tauri-ui")]
 #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
 pub fn attach(player: Arc<AudioPlayer>, app: AppHandle) {
     #[cfg(target_os = "android")]
@@ -69,6 +71,17 @@ pub fn attach(player: Arc<AudioPlayer>, app: AppHandle) {
         let _ = APP.set(app);
         cached_vm();
         debug!("Background service bridge attached");
+    }
+}
+
+/// Attach the bridge to the live player without Tauri (native-ui mode).
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+pub fn attach_player(player: Arc<AudioPlayer>) {
+    #[cfg(target_os = "android")]
+    {
+        let _ = PLAYER.set(player);
+        cached_vm();
+        debug!("Background service bridge attached (native-ui)");
     }
 }
 
@@ -487,56 +500,69 @@ fn dispatch(command: &str) {
     let Some(player) = PLAYER.get().cloned() else {
         return;
     };
-    let Some(app) = APP.get().cloned() else {
-        return;
-    };
     debug!(command, "Notification media command received");
     let command = command.to_owned();
-    tauri::async_runtime::spawn(async move {
-        let _ = app.emit("playback:command", &command);
+    #[cfg(feature = "tauri-ui")]
+    {
+        let Some(app) = APP.get().cloned() else {
+            return;
+        };
+        tauri::async_runtime::spawn(async move {
+            let _ = app.emit("playback:command", &command);
+            if is_stream_active() {
+                return;
+            }
+            match command.as_str() {
+                "play" => {
+                    let _ = player.resume().await;
+                }
+                "pause" => {
+                    let _ = player.pause().await;
+                }
+                "next" => {
+                    let _ = player.next().await;
+                }
+                "previous" => {
+                    let _ = player.previous().await;
+                }
+                "stop" => {
+                    let _ = player.stop().await;
+                }
+                _ => {}
+            }
+        });
+        return;
+    }
+    #[cfg(not(feature = "tauri-ui"))]
+    {
         if is_stream_active() {
             return;
         }
-        match command.as_str() {
-            "play" => {
-                // `resume` deliberately reports an error when there is nothing
-                // to resume (no sink, or a drained one). The notification's play
-                // button used to discard that, so it silently did nothing after
-                // a stop or at the end of a track - the same dead end the in-app
-                // play button had. Replay the current track instead - through
-                // `replay_current`, which also points the queue index at it
-                // first, because `play_track` alone stamps a decoder-repaired
-                // duration onto whatever entry the index names.
-                if player.resume().await.is_err() {
-                    replay_current(&player).await;
-                }
+        std::thread::spawn(move || {
+            if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                rt.block_on(async move {
+                    match command.as_str() {
+                        "play" => {
+                            let _ = player.resume().await;
+                        }
+                        "pause" => {
+                            let _ = player.pause().await;
+                        }
+                        "next" => {
+                            let _ = player.next().await;
+                        }
+                        "previous" => {
+                            let _ = player.previous().await;
+                        }
+                        "stop" => {
+                            let _ = player.stop().await;
+                        }
+                        _ => {}
+                    }
+                });
             }
-            "pause" => {
-                let _ = player.pause().await;
-            }
-            "reset_sink" => {
-                player.reset_output_stream();
-            }
-            "next" => {
-                let _ = player.next().await;
-                crate::commands::playback::emit_track_changed(&app, &player).await;
-            }
-            "previous" => {
-                let _ = player.previous().await;
-                crate::commands::playback::emit_track_changed(&app, &player).await;
-            }
-            c if c.starts_with("seek:") => {
-                if let Ok(secs) = c[5..].parse::<u64>() {
-                    let _ = player.seek(Duration::from_secs(secs)).await;
-                }
-            }
-            _ => {
-                warn!(command, "Unknown notification command");
-            }
-        }
-        crate::commands::playback::emit_state_changed(&app, &player).await;
-        push_now_playing(&player).await;
-    });
+        });
+    }
 }
 
 /// The index decision behind the notification's play button — the one piece of

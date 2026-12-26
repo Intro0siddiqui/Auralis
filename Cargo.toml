@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "crates/aur-ui"]
+resolver = "2"
+
 [package]
 name = "auralis"
 version = "2.7.14"
@@ -24,11 +28,15 @@ name = "auralis"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["native-ui"]
+native-ui = ["dep:aur-ui"]
+link-zgraphics = ["native-ui", "aur-ui/link-zgraphics"]
+ttf-fonts = ["native-ui", "aur-ui/ttf-fonts"]
+tauri-ui = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build"]
 quickjs-resolver = []
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
 # Core async runtime
@@ -45,8 +53,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # `app.security.assetProtocol` (cover art and any other local file rendered via
 # `convertFileSrc()`). Without the matching cargo feature the build script
 # fails with "the `tauri` dependency features ... does not match the allowlist".
-tauri = { version = "2", features = ["protocol-asset"] }
-tauri-plugin-dialog = "2"
+# Native AOT UI engine over z-graphics (default UI backend)
+aur-ui = { path = "crates/aur-ui", optional = true }
+
+# Legacy Tauri runtime (v2) — opt-in via `--no-default-features --features tauri-ui`
+tauri = { version = "2", features = ["protocol-asset"], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 
 # Database
 rusqlite = { version = "0.40", features = ["bundled"] }

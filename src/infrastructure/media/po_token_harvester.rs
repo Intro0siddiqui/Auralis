@@ -19,9 +19,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
-use tauri::AppHandle;
+#[cfg(feature = "tauri-ui")]
+pub type HarvesterAppContext = tauri::AppHandle;
+#[cfg(not(feature = "tauri-ui"))]
+pub type HarvesterAppContext = ();
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
-#[cfg(any(desktop, target_os = "android"))]
+#[cfg(any(all(feature = "tauri-ui", desktop), target_os = "android"))]
 use tracing::warn;
 use tracing::{debug, info};
 
@@ -243,7 +246,7 @@ impl PoTokenHarvester {
     /// (e.g., on HTTP 403 / PO-token rejection retry).
     pub async fn get_or_harvest(
         &self,
-        app: &AppHandle,
+        app: &HarvesterAppContext,
         video_id: &str,
         client_name: &str,
         cache_key: &str,
@@ -290,7 +293,7 @@ impl PoTokenHarvester {
     /// for the IPC callback, and unconditionally close/destroy the WebView.
     pub async fn harvest_via_webview(
         &self,
-        #[allow(unused_variables)] app: &AppHandle,
+        #[allow(unused_variables)] app: &HarvesterAppContext,
         video_id: &str,
     ) -> Result<HarvestedPoToken, String> {
         let vid = video_id.trim();
@@ -326,7 +329,7 @@ impl PoTokenHarvester {
             key: vid.to_string(),
         };
 
-        #[cfg(desktop)]
+        #[cfg(all(feature = "tauri-ui", desktop))]
         {
             use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -421,7 +424,7 @@ impl PoTokenHarvester {
             }
         }
 
-        #[cfg(all(not(desktop), not(target_os = "android")))]
+        #[cfg(all(not(all(feature = "tauri-ui", desktop)), not(target_os = "android")))]
         {
             drop(rx);
             Err("On-demand OS WebView PO-token harvester is currently enabled on desktop and Android platforms".to_string())
@@ -632,6 +635,7 @@ mod tests {
 
     #[test]
     fn submit_harvested_matches_exact_video_id() {
+        let _guard = GLOBAL_REGISTRY_TEST_LOCK.lock().expect("test lock");
         let cache = PoTokenCache::in_memory().expect("in-memory cache");
         let harvester = PoTokenHarvester::new(cache);
 
@@ -660,6 +664,7 @@ mod tests {
 
     #[test]
     fn submit_harvested_falls_back_when_single_pending_entry() {
+        let _guard = GLOBAL_REGISTRY_TEST_LOCK.lock().expect("test lock");
         let cache = PoTokenCache::in_memory().expect("in-memory cache");
         let harvester = PoTokenHarvester::new(cache);
 
@@ -731,6 +736,7 @@ mod tests {
 
     #[test]
     fn harvester_respects_ttl_clamping() {
+        let _guard = GLOBAL_REGISTRY_TEST_LOCK.lock().expect("test lock");
         let cache = PoTokenCache::in_memory().expect("in-memory cache");
         let short = PoTokenHarvester::new(cache.clone()).with_ttl_secs(120);
         let long = PoTokenHarvester::new(cache).with_ttl_secs(99 * 3600);

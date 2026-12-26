@@ -1,4 +1,6 @@
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(mobile)");
+    println!("cargo::rustc-check-cfg=cfg(desktop)");
     if let Ok(target) = std::env::var("TARGET") {
         if target.contains("android") {
             println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
@@ -44,7 +46,8 @@ fn main() {
         build_quickjs_resolver();
     }
 
-    tauri_build::build()
+    #[cfg(feature = "tauri-ui")]
+    tauri_build::build();
 }
 
 fn build_quickjs_resolver() {
