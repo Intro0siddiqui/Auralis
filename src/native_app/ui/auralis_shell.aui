@@ -1,4 +1,4 @@
-// Auralis v2 native shell screen in .aui DSL.
+// Auralis v2 native shell screen in .aui DSL (full Tauri-free app).
 // Uses Deep Metallic Obsidian design tokens from ui/styles/tokens.css:
 // bg-0 #020406, bg-1 #06090e, bg-2 #0b1017, bg-3 #121924,
 // text-1 #f8fafc, text-2 #b4bfcc, text-3 #737d8c,
@@ -21,30 +21,41 @@ view auralis_shell(app: &ShellView) {
                     text(size: 11, color: #737d8c) {"v2"};
                 }
 
-                // Primary navigation items (Home, Search, Library, Downloads, Settings)
+                // Primary navigation items (Home, Search, Library, Downloads, Settings, Sync)
                 col(id: "nav_list", gap: 4px) {
                     for nav in app.nav_items {
                         row(
                             id: {nav.id},
-                            h: 38px,
+                            h: 36px,
                             gap: 10px,
                             pad: (8px, 12px),
                             radius: 10px,
-                            bg: {if nav.id == app.active_nav { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
+                            bg: {if nav.id == app.active_nav && app.active_playlist == 0 { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
                             on_click: SelectNav(nav.id)
                         ) {
                             text(
                                 size: 13,
-                                color: {if nav.id == app.active_nav { 0x6ee7_ffffu32 } else { 0xb4bf_ccffu32 }}
+                                color: {if nav.id == app.active_nav && app.active_playlist == 0 { 0x6ee7_ffffu32 } else { 0xb4bf_ccffu32 }}
                             ) {&nav.label};
                         }
                     }
                 }
 
-                // Playlists shortcut section
+                // Playlists shortcut section with + New button
                 col(id: "playlist_section", grow: 1, gap: 4px, pad: (10px, 0px, 0px, 0px)) {
-                    row(h: 24px, pad: (2px, 12px)) {
+                    row(h: 26px, gap: 6px, pad: (2px, 8px)) {
                         text(size: 11, color: #737d8c) {"PLAYLISTS"};
+                        row(
+                            id: "new_playlist_btn",
+                            w: 54px,
+                            h: 22px,
+                            pad: (3px, 8px),
+                            radius: 6px,
+                            bg: #121924,
+                            on_click: CreatePlaylist
+                        ) {
+                            text(size: 11, color: #6ee7ff) {"+ New"};
+                        }
                     }
                     for pl in app.playlists {
                         row(
@@ -65,7 +76,7 @@ view auralis_shell(app: &ShellView) {
                 }
             }
 
-            // Main Content Area: Search Bar + Section Header + Virtualized Track List
+            // Main Content Area
             col(
                 id: "main_content",
                 grow: 1,
@@ -73,7 +84,7 @@ view auralis_shell(app: &ShellView) {
                 pad: (16px, 20px, 12px, 20px),
                 bg: #06090e
             ) {
-                // Search Bar Row
+                // Search / URL / Playlist Name Input Bar
                 row(id: "search_row", h: 42px, gap: 10px) {
                     input(
                         id: "search_input",
@@ -86,7 +97,7 @@ view auralis_shell(app: &ShellView) {
                         color: #f8fafc,
                         size: 14,
                         value: {app.query},
-                        placeholder: "Search tracks, artists, or paste YouTube URL...",
+                        placeholder: "Search library, enter playlist name, or paste audio URL...",
                         focused: {app.search_focused},
                         on_focus: FocusSearch
                     );
@@ -106,47 +117,362 @@ view auralis_shell(app: &ShellView) {
                     }
                 }
 
-                // Active Section Header
-                row(id: "section_header", h: 28px, gap: 12px, pad: (2px, 4px)) {
-                    text(size: 16, color: #f8fafc) {app.section_title};
-                    text(size: 12, color: #737d8c) {app.track_count_label};
+                // Optional status feedback banner
+                if !app.status_banner.is_empty() {
+                    row(
+                        id: "status_banner",
+                        h: 30px,
+                        pad: (6px, 12px),
+                        radius: 8px,
+                        bg: #121924,
+                        border: 1px #1e293b
+                    ) {
+                        text(size: 12, color: #6ee7ff) {app.status_banner};
+                    }
                 }
 
-                // Virtualized Scrollable Track List
-                scroll(
-                    id: "track_list_scroll",
-                    grow: 1,
-                    gap: 4px,
-                    scroll_y: {app.scroll_y},
-                    on_scroll: ScrollTracks
-                ) {
-                    if app.top_spacer_h > 0.0 {
-                        box(id: "top_spacer", h: {app.top_spacer_h});
-                    }
-                    for track in app.visible_tracks {
+                // Active Section Header + Contextual Action Buttons
+                row(id: "section_header", h: 32px, gap: 12px, pad: (2px, 4px)) {
+                    text(size: 16, color: #f8fafc) {app.section_title};
+                    text(size: 12, color: #737d8c) {app.track_count_label};
+                    if app.active_playlist >= 101 {
                         row(
-                            id: {track.id},
-                            h: 56px,
-                            gap: 12px,
-                            pad: (6px, 12px),
-                            radius: 10px,
-                            bg: {if track.id == app.playing_track_id { 0x1219_24ffu32 } else { 0x0b10_17ffu32 }},
-                            on_click: PlayTrack(track.id)
+                            id: "add_to_playlist_btn",
+                            w: 104px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: AddPlayingToPlaylist
                         ) {
-                            image(w: 44px, h: 44px, radius: 8px, src: {track.cover_tex});
-                            col(grow: 1, gap: 2px) {
-                                text(
-                                    size: 14,
-                                    color: {if track.id == app.playing_track_id { 0x6ee7_ffffu32 } else { 0xf8fa_fcffu32 }}
-                                ) {&track.title};
-                                text(size: 12, color: #b4bfcc) {&track.artist};
-                            }
-                            text(size: 12, color: #737d8c) {&track.album};
-                            text(size: 12, color: #737d8c) {&track.duration};
+                            text(size: 12, color: #6ee7ff) {"+ Add Playing"};
+                        }
+                        row(
+                            id: "delete_playlist_btn",
+                            w: 72px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: DeleteActivePlaylist
+                        ) {
+                            text(size: 12, color: #fb7185) {"Delete"};
                         }
                     }
-                    if app.bottom_spacer_h > 0.0 {
-                        box(id: "bottom_spacer", h: {app.bottom_spacer_h});
+                    if app.active_playlist == 0 && app.active_nav == 3 {
+                        row(
+                            id: "scan_library_btn",
+                            w: 104px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: ScanLibrary
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Scan Library"};
+                        }
+                    }
+                    if app.active_playlist == 0 && app.active_nav == 4 {
+                        row(
+                            id: "start_download_btn",
+                            w: 112px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #6ee7ff,
+                            on_click: StartDownload
+                        ) {
+                            text(size: 12, color: #020406) {"Download URL"};
+                        }
+                        row(
+                            id: "refresh_downloads_btn",
+                            w: 74px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: RefreshDownloads
+                        ) {
+                            text(size: 12, color: #b4bfcc) {"Refresh"};
+                        }
+                    }
+                    if app.active_playlist == 0 && app.active_nav == 5 {
+                        row(
+                            id: "save_settings_btn",
+                            w: 108px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #6ee7ff,
+                            on_click: SaveSettings
+                        ) {
+                            text(size: 12, color: #020406) {"Save Settings"};
+                        }
+                    }
+                    if app.active_playlist == 0 && app.active_nav == 6 {
+                        row(
+                            id: "start_pairing_btn",
+                            w: 108px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #6ee7ff,
+                            on_click: StartPairing
+                        ) {
+                            text(size: 12, color: #020406) {"Start Pairing"};
+                        }
+                        row(
+                            id: "refresh_sync_btn",
+                            w: 74px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: RefreshSync
+                        ) {
+                            text(size: 12, color: #b4bfcc) {"Refresh"};
+                        }
+                    }
+                }
+
+                // Panel 1: Downloads Manager (active_nav == 4)
+                if app.active_playlist == 0 && app.active_nav == 4 {
+                    col(id: "downloads_panel", grow: 1, gap: 8px) {
+                        if app.downloads.is_empty() {
+                            row(
+                                id: "downloads_empty",
+                                h: 52px,
+                                pad: (14px, 16px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                text(size: 13, color: #737d8c) {"No active downloads. Paste a stream URL above and click Download URL."};
+                            }
+                        }
+                        for dl in app.downloads {
+                            row(
+                                id: {dl.id},
+                                h: 56px,
+                                gap: 12px,
+                                pad: (8px, 14px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                col(grow: 1, gap: 2px) {
+                                    text(size: 14, color: #f8fafc) {&dl.title};
+                                    text(size: 12, color: #b4bfcc) {&dl.status_label};
+                                }
+                                text(size: 12, color: #6ee7ff) {&dl.progress_label};
+                                row(
+                                    id: {dl.pause_btn_id},
+                                    w: 70px,
+                                    h: 28px,
+                                    pad: (6px, 10px),
+                                    radius: 8px,
+                                    bg: #121924,
+                                    on_click: ToggleDownloadPause(dl.id)
+                                ) {
+                                    text(size: 12, color: #f8fafc) {if dl.is_paused { "Resume" } else { "Pause" }};
+                                }
+                                row(
+                                    id: {dl.cancel_btn_id},
+                                    w: 66px,
+                                    h: 28px,
+                                    pad: (6px, 10px),
+                                    radius: 8px,
+                                    bg: #121924,
+                                    on_click: CancelDownload(dl.id)
+                                ) {
+                                    text(size: 12, color: #fb7185) {"Cancel"};
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Panel 2: Settings Editor (active_nav == 5)
+                if app.active_playlist == 0 && app.active_nav == 5 {
+                    col(id: "settings_panel", grow: 1, gap: 10px) {
+                        row(
+                            id: "setting_theme_row",
+                            h: 48px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: CycleTheme
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Appearance Theme"};
+                            text(size: 13, color: #6ee7ff) {app.settings_theme_label};
+                        }
+                        row(
+                            id: "setting_gapless_row",
+                            h: 48px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: ToggleGapless
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Gapless Playback"};
+                            text(size: 13, color: #6ee7ff) {if app.settings_gapless { "Enabled" } else { "Disabled" }};
+                        }
+                        row(
+                            id: "setting_normalize_row",
+                            h: 48px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: ToggleNormalize
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Normalize Audio"};
+                            text(size: 13, color: #6ee7ff) {if app.settings_normalize { "Enabled" } else { "Disabled" }};
+                        }
+                        row(
+                            id: "setting_auto_import_row",
+                            h: 48px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: ToggleAutoImport
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Auto-Import Downloads"};
+                            text(size: 13, color: #6ee7ff) {if app.settings_auto_import { "Enabled" } else { "Disabled" }};
+                        }
+                        row(
+                            id: "setting_scan_paths_row",
+                            h: 52px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: ScanLibrary
+                        ) {
+                            col(grow: 1, gap: 2px) {
+                                text(size: 14, color: #f8fafc) {"Library Scan Paths (click to scan)"};
+                                text(size: 12, color: #b4bfcc) {app.settings_scan_paths_label};
+                            }
+                        }
+                    }
+                }
+
+                // Panel 3: P2P Iroh Sync & Pairing QR (active_nav == 6)
+                if app.active_playlist == 0 && app.active_nav == 6 {
+                    col(id: "sync_panel", grow: 1, gap: 10px) {
+                        col(
+                            id: "sync_status_card",
+                            gap: 6px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Iroh P2P Sync"};
+                            text(size: 12, color: #b4bfcc) {app.sync_status_label};
+                            if !app.pairing_code.is_empty() {
+                                text(size: 15, color: #6ee7ff) {app.pairing_code};
+                                text(size: 11, color: #737d8c) {app.pairing_ticket};
+                            }
+                        }
+                        if app.paired_devices.is_empty() {
+                            row(
+                                id: "sync_empty",
+                                h: 48px,
+                                pad: (12px, 16px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                text(size: 13, color: #737d8c) {"No paired devices yet. Click Start Pairing to generate a QR ticket."};
+                            }
+                        }
+                        for dev in app.paired_devices {
+                            row(
+                                id: {dev.id},
+                                h: 52px,
+                                gap: 12px,
+                                pad: (8px, 14px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                col(grow: 1, gap: 2px) {
+                                    text(size: 14, color: #f8fafc) {&dev.name};
+                                    text(size: 12, color: #737d8c) {&dev.status_label};
+                                }
+                                row(
+                                    id: {dev.sync_btn_id},
+                                    w: 64px,
+                                    h: 28px,
+                                    pad: (6px, 10px),
+                                    radius: 8px,
+                                    bg: #121924,
+                                    on_click: SyncDevice(dev.id)
+                                ) {
+                                    text(size: 12, color: #6ee7ff) {"Sync"};
+                                }
+                                row(
+                                    id: {dev.unpair_btn_id},
+                                    w: 68px,
+                                    h: 28px,
+                                    pad: (6px, 10px),
+                                    radius: 8px,
+                                    bg: #121924,
+                                    on_click: UnpairDevice(dev.id)
+                                ) {
+                                    text(size: 12, color: #fb7185) {"Unpair"};
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Panel 4: Virtualized Scrollable Track List (Home, Search, Library, or Playlist)
+                if app.active_playlist >= 101 || (app.active_nav != 4 && app.active_nav != 5 && app.active_nav != 6) {
+                    scroll(
+                        id: "track_list_scroll",
+                        grow: 1,
+                        gap: 4px,
+                        scroll_y: {app.scroll_y},
+                        on_scroll: ScrollTracks
+                    ) {
+                        if app.top_spacer_h > 0.0 {
+                            box(id: "top_spacer", h: {app.top_spacer_h});
+                        }
+                        for track in app.visible_tracks {
+                            row(
+                                id: {track.id},
+                                h: 56px,
+                                gap: 12px,
+                                pad: (6px, 12px),
+                                radius: 10px,
+                                bg: {if track.id == app.playing_track_id { 0x1219_24ffu32 } else { 0x0b10_17ffu32 }},
+                                on_click: PlayTrack(track.id)
+                            ) {
+                                image(w: 44px, h: 44px, radius: 8px, src: {track.cover_tex});
+                                col(grow: 1, gap: 2px) {
+                                    text(
+                                        size: 14,
+                                        color: {if track.id == app.playing_track_id { 0x6ee7_ffffu32 } else { 0xf8fa_fcffu32 }}
+                                    ) {&track.title};
+                                    text(size: 12, color: #b4bfcc) {&track.artist};
+                                }
+                                text(size: 12, color: #737d8c) {&track.album};
+                                text(size: 12, color: #737d8c) {&track.duration};
+                            }
+                        }
+                        if app.bottom_spacer_h > 0.0 {
+                            box(id: "bottom_spacer", h: {app.bottom_spacer_h});
+                        }
                     }
                 }
             }

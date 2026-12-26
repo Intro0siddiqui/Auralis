@@ -46,6 +46,10 @@ fn main() {
         build_quickjs_resolver();
     }
 
+    if std::env::var("CARGO_FEATURE_LINK_ZGRAPHICS").is_ok() {
+        configure_zgraphics_link();
+    }
+
     #[cfg(feature = "tauri-ui")]
     tauri_build::build();
 }
@@ -134,4 +138,74 @@ fn build_quickjs_resolver() {
     println!("cargo:rustc-link-lib=static=auralis_qjs");
     println!("cargo:rustc-link-lib=m");
     println!("cargo:rustc-link-lib=pthread");
+}
+
+
+fn configure_zgraphics_link() {
+    use std::path::PathBuf;
+
+    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let target = std::env::var("TARGET").unwrap_or_default();
+
+    println!("cargo:rerun-if-env-changed=ZGRAPHICS_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=ZGRAPHICS_SHADER_DIR");
+
+    let mut lib_candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("ZGRAPHICS_LIB_DIR") {
+        lib_candidates.push(PathBuf::from(dir));
+    }
+    lib_candidates.push(manifest_dir.join("vendor/z-graphics/lib"));
+    lib_candidates.push(manifest_dir.join("../z-graphics/zig-out/lib"));
+
+    let found_lib_dir = lib_candidates.into_iter().find(|dir| {
+        dir.join("libzgraphics.a").exists()
+            || dir.join("libzgraphics.so").exists()
+            || dir.join("libzgraphics.dylib").exists()
+            || dir.join("zgraphics.lib").exists()
+    });
+
+    if let Some(lib_dir) = found_lib_dir {
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        println!("cargo:rustc-link-lib=zgraphics");
+        if target.contains("android") {
+            println!("cargo:rustc-link-lib=vulkan");
+            println!("cargo:rustc-link-lib=android");
+            println!("cargo:rustc-link-lib=log");
+        } else if target.contains("linux") {
+            println!("cargo:rustc-link-lib=vulkan");
+            println!("cargo:rustc-link-lib=wayland-client");
+            println!("cargo:rustc-link-lib=xkbcommon");
+        } else if target.contains("windows") {
+            println!("cargo:rustc-link-lib=user32");
+            println!("cargo:rustc-link-lib=gdi32");
+        } else if target.contains("apple") {
+            println!("cargo:rustc-link-lib=framework=Metal");
+            println!("cargo:rustc-link-lib=framework=QuartzCore");
+            println!("cargo:rustc-link-lib=framework=AppKit");
+        }
+    } else {
+        println!(
+            "cargo:warning=link-zgraphics enabled but libzgraphics was not found; build z-graphics (`zig build`) or set ZGRAPHICS_LIB_DIR to link the native window backend"
+        );
+    }
+
+    let mut shader_candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("ZGRAPHICS_SHADER_DIR") {
+        shader_candidates.push(PathBuf::from(dir));
+    }
+    shader_candidates.push(manifest_dir.join("shaders"));
+    shader_candidates.push(manifest_dir.join("vendor/z-graphics/shaders"));
+    shader_candidates.push(manifest_dir.join("../z-graphics/shaders"));
+
+    for dir in shader_candidates {
+        let vert = dir.join("ui_sdf.vert.spv");
+        let frag = dir.join("ui_sdf.frag.spv");
+        if vert.exists() && frag.exists() {
+            println!("cargo:rerun-if-changed={}", vert.display());
+            println!("cargo:rerun-if-changed={}", frag.display());
+            println!("cargo:rustc-env=AURALIS_UI_VERT_SPV={}", vert.display());
+            println!("cargo:rustc-env=AURALIS_UI_FRAG_SPV={}", frag.display());
+            break;
+        }
+    }
 }

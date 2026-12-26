@@ -1,9 +1,11 @@
 //! Native Tauri-free Auralis v2 application shell powered by `aur-ui` + `z-graphics`.
 //!
 //! Wires the real Auralis domain and infrastructure layers (`Database`,
-//! `SqliteTrackRepository`, `SqlitePlaylistRepository`, `PoTokenCache`,
-//! `PoTokenHarvester`, `AudioPlayer`, `Downloader`, `Settings`) directly to the
-//! AOT-compiled `auralis_shell.aui` view without any Tauri runtime or WebView.
+//! `SqliteTrackRepository`, `SqlitePlaylistRepository`, `SqliteSettingsRepository`,
+//! `SqliteSyncRepository`, `PoTokenCache`, `PoTokenHarvester`, `AudioPlayer`,
+//! `Downloader`, `DesktopScanner`, `Settings`, `Discovery`, `SyncService`)
+//! directly to the AOT-compiled `auralis_shell.aui` view without any Tauri
+//! runtime or WebView.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,20 +14,27 @@ use std::time::Duration;
 use aur_ui::atlas::FontAtlas;
 use aur_ui::renderer::{MockBackend, ZGraphicsRenderer};
 use aur_ui::runtime::{
-    clamp_scroll_y, virtual_window, KeyEvent, RawHitEvent, TextInputState, TextMeasurer, UiFrame, UiInputState,
-    NO_NODE,
+    clamp_scroll_y, virtual_window, KeyEvent, RawHitEvent, TextInputState, TextMeasurer, UiFrame,
+    UiInputState, NO_NODE,
 };
 use aur_ui::window::{ImeVisibilityTracker, WindowConfig, WindowEvent};
 use tracing::{info, warn};
 use uuid::Uuid;
 
-use crate::domain::models::{Playlist, RepeatMode, Settings, Track, TrackFilter};
+use crate::domain::models::{
+    AudioFormat, DownloadStatus, PairedDevice, Playlist, RepeatMode, Settings, ThemeMode, Track,
+    TrackFilter,
+};
 use crate::domain::repositories::{PlaylistRepository, TrackRepository};
+use crate::domain::services::SyncService;
 use crate::infrastructure::database::repositories::{
-    SqlitePlaylistRepository, SqliteTrackRepository,
+    SqlitePlaylistRepository, SqliteSettingsRepository, SqliteSyncRepository, SqliteTrackRepository,
 };
 use crate::infrastructure::database::Database;
+use crate::infrastructure::filesystem::DesktopScanner;
+use crate::infrastructure::media::downloader::StreamDownload;
 use crate::infrastructure::media::{AudioPlayer, Downloader, PoTokenCache, PoTokenHarvester};
+use crate::infrastructure::network::Discovery;
 
 pub struct NavItem {
     pub id: u64,
@@ -50,6 +59,28 @@ pub struct TrackRow {
     pub liked: bool,
 }
 
+#[derive(Clone)]
+pub struct DownloadRow {
+    pub id: u64,
+    pub download_uuid: Uuid,
+    pub pause_btn_id: u64,
+    pub cancel_btn_id: u64,
+    pub title: String,
+    pub status_label: String,
+    pub progress_label: String,
+    pub is_paused: bool,
+}
+
+#[derive(Clone)]
+pub struct PairedDeviceRow {
+    pub id: u64,
+    pub device_uuid: Uuid,
+    pub sync_btn_id: u64,
+    pub unpair_btn_id: u64,
+    pub name: String,
+    pub status_label: String,
+}
+
 pub struct ShellView<'a> {
     pub nav_items: &'a [NavItem],
     pub active_nav: u64,
@@ -57,8 +88,19 @@ pub struct ShellView<'a> {
     pub active_playlist: u64,
     pub query: &'a str,
     pub search_focused: bool,
+    pub status_banner: &'a str,
     pub section_title: &'a str,
     pub track_count_label: &'a str,
+    pub downloads: &'a [DownloadRow],
+    pub settings_theme_label: &'a str,
+    pub settings_gapless: bool,
+    pub settings_normalize: bool,
+    pub settings_auto_import: bool,
+    pub settings_scan_paths_label: &'a str,
+    pub sync_status_label: &'a str,
+    pub pairing_code: &'a str,
+    pub pairing_ticket: &'a str,
+    pub paired_devices: &'a [PairedDeviceRow],
     pub scroll_y: f32,
     pub top_spacer_h: f32,
     pub bottom_spacer_h: f32,
@@ -100,16 +142,21 @@ pub struct FrameStats {
 pub struct NativeAuralisApp {
     rt: tokio::runtime::Runtime,
     db: Arc<Database>,
-    track_repo: SqliteTrackRepository,
+    track_repo: Arc<SqliteTrackRepository>,
     playlist_repo: SqlitePlaylistRepository,
+    settings_repo: Arc<SqliteSettingsRepository>,
+    sync_repo: Arc<SqliteSyncRepository>,
     po_token_cache: PoTokenCache,
     po_token_harvester: Arc<PoTokenHarvester>,
     downloader: Downloader,
     player: Option<Arc<AudioPlayer>>,
+    discovery: Option<Discovery>,
+    sync_service: Option<SyncService>,
     settings: Settings,
+    config_path: PathBuf,
     data_dir: PathBuf,
 
-    // Live UI state hydrated from SQLite + AudioPlayer
+    // Live UI state hydrated from SQLite + AudioPlayer + Downloader + SyncService
     nav_items: Vec<NavItem>,
     active_nav: u64,
     playlists: Vec<Playlist>,
@@ -117,6 +164,12 @@ pub struct NativeAuralisApp {
     active_playlist: u64,
     tracks: Vec<Track>,
     catalog: Vec<TrackRow>,
+    downloads: Vec<DownloadRow>,
+    paired_devices: Vec<PairedDeviceRow>,
+    sync_status_label: String,
+    pairing_code: String,
+    pairing_ticket: String,
+    status_banner: String,
     search: TextInputState,
     search_focused: bool,
     scroll_y: f32,
@@ -188,8 +241,10 @@ impl NativeAuralisApp {
             }
         };
 
-        let track_repo = SqliteTrackRepository::new(db.clone());
+        let track_repo = Arc::new(SqliteTrackRepository::new(db.clone()));
         let playlist_repo = SqlitePlaylistRepository::new(db.clone());
+        let settings_repo = Arc::new(SqliteSettingsRepository::new(db.clone()));
+        let sync_repo = Arc::new(SqliteSyncRepository::new(db.clone()));
 
         let nav_items = vec![
             NavItem { id: 1, label: "Home".into() },
@@ -197,6 +252,7 @@ impl NativeAuralisApp {
             NavItem { id: 3, label: "Library".into() },
             NavItem { id: 4, label: "Downloads".into() },
             NavItem { id: 5, label: "Settings".into() },
+            NavItem { id: 6, label: "Sync".into() },
         ];
 
         let mut app = Self {
@@ -204,11 +260,16 @@ impl NativeAuralisApp {
             db,
             track_repo,
             playlist_repo,
+            settings_repo,
+            sync_repo,
             po_token_cache,
             po_token_harvester,
             downloader,
             player,
+            discovery: None,
+            sync_service: None,
             settings,
+            config_path,
             data_dir,
             nav_items,
             active_nav: 3, // Library
@@ -217,7 +278,13 @@ impl NativeAuralisApp {
             active_playlist: 0,
             tracks: Vec::new(),
             catalog: Vec::new(),
-            search: TextInputState::new("Search tracks, artists, albums..."),
+            downloads: Vec::new(),
+            paired_devices: Vec::new(),
+            sync_status_label: "Iroh P2P idle — open Sync or click Start Pairing".into(),
+            pairing_code: String::new(),
+            pairing_ticket: String::new(),
+            status_banner: String::new(),
+            search: TextInputState::new("Search library, enter playlist name, or paste audio URL..."),
             search_focused: false,
             scroll_y: 0.0,
             playing_track_id: 0,
@@ -278,9 +345,138 @@ impl NativeAuralisApp {
             .collect();
         self.playlists = playlists;
 
+        if self.active_playlist >= 101 {
+            let pidx = (self.active_playlist - 101) as usize;
+            if pidx >= self.playlists.len() {
+                self.active_playlist = 0;
+            }
+        }
+
         if self.playing_track_id == 0 {
             if let Some(first) = self.catalog.first() {
                 self.playing_track_id = first.id;
+            }
+        }
+    }
+
+    /// Refresh active download rows from `Downloader`.
+    pub fn refresh_downloads(&mut self) {
+        let active = self.rt.block_on(self.downloader.list_active());
+        self.downloads = active
+            .into_iter()
+            .enumerate()
+            .map(|(idx, d)| {
+                let id = 10_000 + (idx as u64) + 1;
+                let pct = (d.progress.clamp(0.0, 1.0) * 100.0).round() as u32;
+                DownloadRow {
+                    id,
+                    download_uuid: d.id,
+                    pause_btn_id: 20_000 + (idx as u64) + 1,
+                    cancel_btn_id: 30_000 + (idx as u64) + 1,
+                    title: d.title,
+                    status_label: format!("{} · {}", d.platform, d.status),
+                    progress_label: format!("{}%", pct),
+                    is_paused: d.status == DownloadStatus::Paused,
+                }
+            })
+            .collect();
+    }
+
+    /// Lazily initialize the Iroh `Discovery` + `SyncService` stack.
+    fn ensure_sync_service(&mut self) {
+        if self.sync_service.is_some() {
+            return;
+        }
+        let secret_key = self.db.get_or_create_node_secret_key().ok();
+        let port = 54521;
+        let discovery = match secret_key {
+            Some(key) => Discovery::with_secret_key(key, port),
+            None => Discovery::new(port),
+        };
+        if let Err(e) = self.rt.block_on(discovery.start()) {
+            warn!(error = %e, "Iroh P2P discovery start returned error; sync running in offline mode");
+        }
+        let sync_engine = Arc::new(discovery.sync_engine());
+        let service = SyncService::new(
+            self.settings_repo.clone(),
+            self.sync_repo.clone(),
+            sync_engine,
+        );
+        if let Err(e) = self.rt.block_on(service.init()) {
+            warn!(error = %e, "SyncService::init failed");
+        }
+        self.discovery = Some(discovery);
+        self.sync_service = Some(service);
+    }
+
+    /// Refresh paired devices and sync status from `SyncService`.
+    pub fn refresh_sync(&mut self) {
+        self.ensure_sync_service();
+        if let Some(ref svc) = self.sync_service {
+            let devices: Vec<PairedDevice> = self.rt.block_on(svc.get_paired_devices());
+            let status = self.rt.block_on(svc.get_sync_status());
+            self.sync_status_label = format!(
+                "{} · {} connected · {} pending changes",
+                if status.is_syncing { "Syncing" } else { "Ready" },
+                status.connected_devices,
+                status.pending_changes
+            );
+            self.paired_devices = devices
+                .into_iter()
+                .enumerate()
+                .map(|(idx, dev)| {
+                    let id = 40_000 + (idx as u64) + 1;
+                    PairedDeviceRow {
+                        id,
+                        device_uuid: dev.id,
+                        sync_btn_id: 50_000 + (idx as u64) + 1,
+                        unpair_btn_id: 60_000 + (idx as u64) + 1,
+                        name: dev.name,
+                        status_label: format!("{} · {}", dev.device_type, dev.status),
+                    }
+                })
+                .collect();
+        }
+    }
+
+    /// Persist `self.settings` to `settings.toml`.
+    pub fn save_settings(&mut self) -> Result<(), String> {
+        self.settings.audio.volume = self.volume;
+        self.settings
+            .save_to_path(&self.config_path)
+            .map_err(|e| format!("Failed to save settings.toml: {e}"))?;
+        Ok(())
+    }
+
+    /// Scan configured library paths (or a single directory if provided) into SQLite.
+    pub fn scan_library(&mut self, override_path: Option<PathBuf>) -> usize {
+        let paths: Vec<PathBuf> = match override_path {
+            Some(p) => {
+                if !self.settings.library.scan_paths.contains(&p) {
+                    self.settings.library.scan_paths.push(p.clone());
+                }
+                vec![p]
+            }
+            None => self.settings.library.scan_paths.clone(),
+        };
+
+        let scanner = DesktopScanner::default_audio();
+        match self
+            .rt
+            .block_on(scanner.scan_library_paths(&paths, self.track_repo.clone()))
+        {
+            Ok(summary) => {
+                self.reload_from_db();
+                self.status_banner = format!(
+                    "Library scan complete: {} added, {} updated, {} removed",
+                    summary.tracks_added, summary.tracks_updated, summary.tracks_removed
+                );
+                summary.tracks_added as usize
+            }
+            Err(e) => {
+                warn!(error = %e, "Library scan failed");
+                self.status_banner = format!("Library scan failed: {e}");
+                0
             }
         }
     }
@@ -309,6 +505,10 @@ impl NativeAuralisApp {
         &self.data_dir
     }
 
+    pub fn config_path(&self) -> &Path {
+        &self.config_path
+    }
+
     pub fn ime_visible(&self) -> bool {
         self.ime.is_visible()
     }
@@ -319,6 +519,18 @@ impl NativeAuralisApp {
 
     pub fn playlist_count(&self) -> usize {
         self.playlists.len()
+    }
+
+    pub fn paired_device_count(&self) -> usize {
+        self.paired_devices.len()
+    }
+
+    pub fn pairing_code(&self) -> &str {
+        &self.pairing_code
+    }
+
+    pub fn status_banner(&self) -> &str {
+        &self.status_banner
     }
 
     pub fn playing_track_id(&self) -> u64 {
@@ -359,7 +571,7 @@ impl NativeAuralisApp {
             .collect()
     }
 
-    /// Dispatch a single typed `UiEvent` against the real SQLite + AudioPlayer backend.
+    /// Dispatch a single typed `UiEvent` against the real SQLite + AudioPlayer + Downloader + Sync backend.
     pub fn handle_event(&mut self, event: UiEvent) {
         self.events_dispatched += 1;
         match event {
@@ -367,10 +579,274 @@ impl NativeAuralisApp {
                 self.active_nav = id;
                 self.active_playlist = 0;
                 self.scroll_y = 0.0;
+                if id == 4 {
+                    self.refresh_downloads();
+                } else if id == 6 {
+                    self.refresh_sync();
+                }
             }
             UiEvent::SelectPlaylist { id } => {
                 self.active_playlist = id;
                 self.scroll_y = 0.0;
+            }
+            UiEvent::CreatePlaylist => {
+                let raw = self.search.text.trim();
+                let name = if raw.is_empty()
+                    || raw.starts_with("http://")
+                    || raw.starts_with("https://")
+                {
+                    format!("Playlist {}", self.playlists.len() + 1)
+                } else {
+                    raw.to_string()
+                };
+                let playlist = Playlist::new(name.clone());
+                match self.rt.block_on(self.playlist_repo.insert(&playlist)) {
+                    Ok(()) => {
+                        self.reload_from_db();
+                        if let Some(item) = self.playlist_items.last() {
+                            self.active_playlist = item.id;
+                        }
+                        self.search.text.clear();
+                        self.search.cursor = 0;
+                        self.status_banner = format!("Created playlist \"{name}\"");
+                    }
+                    Err(e) => {
+                        warn!(error = %e, "Failed to create playlist");
+                        self.status_banner = format!("Failed to create playlist: {e}");
+                    }
+                }
+            }
+            UiEvent::AddPlayingToPlaylist => {
+                if self.active_playlist >= 101 {
+                    let pidx = (self.active_playlist - 101) as usize;
+                    let playing_uuid = self
+                        .catalog
+                        .iter()
+                        .find(|t| t.id == self.playing_track_id)
+                        .map(|t| t.track_uuid);
+                    if let (Some(mut pl), Some(track_uuid)) =
+                        (self.playlists.get(pidx).cloned(), playing_uuid)
+                    {
+                        if !pl.track_ids.contains(&track_uuid) {
+                            pl.track_ids.push(track_uuid);
+                            match self.rt.block_on(self.playlist_repo.update(&pl)) {
+                                Ok(()) => {
+                                    let name = pl.name.clone();
+                                    self.reload_from_db();
+                                    self.status_banner =
+                                        format!("Added current track to \"{name}\"");
+                                }
+                                Err(e) => {
+                                    self.status_banner = format!("Failed to update playlist: {e}");
+                                }
+                            }
+                        } else {
+                            self.status_banner = "Track is already in this playlist".into();
+                        }
+                    } else {
+                        self.status_banner = "No track selected to add".into();
+                    }
+                }
+            }
+            UiEvent::DeleteActivePlaylist => {
+                if self.active_playlist >= 101 {
+                    let pidx = (self.active_playlist - 101) as usize;
+                    if let Some(pl) = self.playlists.get(pidx).cloned() {
+                        match self.rt.block_on(self.playlist_repo.delete(pl.id)) {
+                            Ok(()) => {
+                                self.active_playlist = 0;
+                                self.reload_from_db();
+                                self.status_banner = format!("Deleted playlist \"{}\"", pl.name);
+                            }
+                            Err(e) => {
+                                self.status_banner = format!("Failed to delete playlist: {e}");
+                            }
+                        }
+                    }
+                }
+            }
+            UiEvent::ScanLibrary => {
+                let candidate = self.search.text.trim();
+                let override_dir = if !candidate.is_empty() {
+                    let p = PathBuf::from(candidate);
+                    if p.is_dir() {
+                        Some(p)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                self.scan_library(override_dir);
+            }
+            UiEvent::StartDownload => {
+                let url = self.search.text.trim().to_string();
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    let title = url
+                        .rsplit('/')
+                        .next()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Audio Download")
+                        .to_string();
+                    let req = StreamDownload {
+                        stream_url: url,
+                        title: title.clone(),
+                        artist: None,
+                        album: None,
+                        platform: "direct".into(),
+                        format: AudioFormat::Mp3,
+                        ext: "mp3".into(),
+                        total_bytes: None,
+                        thumbnail: None,
+                        headers: None,
+                        expected_duration_secs: None,
+                    };
+                    match self.rt.block_on(self.downloader.download(req)) {
+                        Ok(_id) => {
+                            self.search.text.clear();
+                            self.search.cursor = 0;
+                            self.refresh_downloads();
+                            self.status_banner = format!("Queued download \"{title}\"");
+                        }
+                        Err(e) => {
+                            self.status_banner = format!("Download error: {e}");
+                        }
+                    }
+                } else {
+                    self.status_banner =
+                        "Paste a direct http:// or https:// audio stream URL in the top bar first"
+                            .into();
+                }
+            }
+            UiEvent::RefreshDownloads => {
+                self.refresh_downloads();
+                self.status_banner = format!("{} active downloads", self.downloads.len());
+            }
+            UiEvent::ToggleDownloadPause { id } => {
+                if let Some(row) = self.downloads.iter().find(|d| d.id == id).cloned() {
+                    let res = if row.is_paused {
+                        self.rt.block_on(self.downloader.resume(row.download_uuid))
+                    } else {
+                        self.rt.block_on(self.downloader.pause(row.download_uuid))
+                    };
+                    if let Err(e) = res {
+                        self.status_banner = format!("Download toggle failed: {e}");
+                    }
+                    self.refresh_downloads();
+                }
+            }
+            UiEvent::CancelDownload { id } => {
+                if let Some(row) = self.downloads.iter().find(|d| d.id == id).cloned() {
+                    if let Err(e) = self.rt.block_on(self.downloader.cancel(row.download_uuid)) {
+                        self.status_banner = format!("Cancel failed: {e}");
+                    }
+                    self.refresh_downloads();
+                }
+            }
+            UiEvent::CycleTheme => {
+                self.settings.appearance.theme = match self.settings.appearance.theme {
+                    ThemeMode::Dark => ThemeMode::Light,
+                    ThemeMode::Light => ThemeMode::System,
+                    ThemeMode::System => ThemeMode::Dark,
+                };
+                self.status_banner = format!("Theme set to {}", self.settings.appearance.theme);
+            }
+            UiEvent::ToggleGapless => {
+                self.settings.audio.gapless_playback = !self.settings.audio.gapless_playback;
+                self.status_banner = format!(
+                    "Gapless playback {}",
+                    if self.settings.audio.gapless_playback {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    }
+                );
+            }
+            UiEvent::ToggleNormalize => {
+                self.settings.audio.normalize_audio = !self.settings.audio.normalize_audio;
+                self.status_banner = format!(
+                    "Audio normalization {}",
+                    if self.settings.audio.normalize_audio {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    }
+                );
+            }
+            UiEvent::ToggleAutoImport => {
+                self.settings.library.auto_import = !self.settings.library.auto_import;
+                self.status_banner = format!(
+                    "Auto-import downloads {}",
+                    if self.settings.library.auto_import {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    }
+                );
+            }
+            UiEvent::SaveSettings => match self.save_settings() {
+                Ok(()) => {
+                    self.status_banner =
+                        format!("Settings saved to {}", self.config_path.display());
+                }
+                Err(e) => {
+                    self.status_banner = e;
+                }
+            },
+            UiEvent::StartPairing => {
+                self.ensure_sync_service();
+                if let Some(ref svc) = self.sync_service {
+                    match self.rt.block_on(svc.start_pairing()) {
+                        Ok(info) => {
+                            self.pairing_code = format!("Pairing PIN: {}", info.pin);
+                            self.pairing_ticket =
+                                info.ticket.unwrap_or_else(|| info.qr_data.clone());
+                            self.status_banner = "Pairing session active (QR + PIN ready)".into();
+                        }
+                        Err(e) => {
+                            self.status_banner = format!("Pairing failed: {e}");
+                        }
+                    }
+                }
+            }
+            UiEvent::RefreshSync => {
+                self.refresh_sync();
+                self.status_banner =
+                    format!("Sync refreshed ({} paired devices)", self.paired_devices.len());
+            }
+            UiEvent::SyncDevice { id } => {
+                self.ensure_sync_service();
+                if let (Some(ref svc), Some(row)) = (
+                    &self.sync_service,
+                    self.paired_devices.iter().find(|d| d.id == id).cloned(),
+                ) {
+                    match self.rt.block_on(svc.sync_with_device(row.device_uuid)) {
+                        Ok(()) => {
+                            self.status_banner = format!("Synced with {}", row.name);
+                        }
+                        Err(e) => {
+                            self.status_banner = format!("Sync with {} failed: {e}", row.name);
+                        }
+                    }
+                    self.refresh_sync();
+                }
+            }
+            UiEvent::UnpairDevice { id } => {
+                self.ensure_sync_service();
+                if let (Some(ref svc), Some(row)) = (
+                    &self.sync_service,
+                    self.paired_devices.iter().find(|d| d.id == id).cloned(),
+                ) {
+                    match self.rt.block_on(svc.unpair_device(row.device_uuid)) {
+                        Ok(()) => {
+                            self.status_banner = format!("Unpaired {}", row.name);
+                        }
+                        Err(e) => {
+                            self.status_banner = format!("Unpair failed: {e}");
+                        }
+                    }
+                    self.refresh_sync();
+                }
             }
             UiEvent::FocusSearch => {
                 self.search_focused = true;
@@ -579,7 +1055,13 @@ impl NativeAuralisApp {
             .map(|&idx| self.catalog[idx].clone())
             .collect();
 
-        let section_title = if !self.search.text.trim().is_empty() {
+        let section_title = if self.active_playlist == 0 && self.active_nav == 4 {
+            "Downloads"
+        } else if self.active_playlist == 0 && self.active_nav == 5 {
+            "Settings"
+        } else if self.active_playlist == 0 && self.active_nav == 6 {
+            "P2P Sync"
+        } else if !self.search.text.trim().is_empty() {
             "Search Results"
         } else if let Some(pl) = self
             .playlist_items
@@ -594,7 +1076,34 @@ impl NativeAuralisApp {
                 .map(|n| n.label.as_str())
                 .unwrap_or("Library")
         };
-        let track_count_label = format!("{} tracks", total);
+
+        let track_count_label = if self.active_playlist == 0 && self.active_nav == 4 {
+            format!("{} active", self.downloads.len())
+        } else if self.active_playlist == 0 && self.active_nav == 5 {
+            format!("v{}", env!("CARGO_PKG_VERSION"))
+        } else if self.active_playlist == 0 && self.active_nav == 6 {
+            format!("{} paired", self.paired_devices.len())
+        } else {
+            format!("{} tracks", total)
+        };
+
+        let settings_theme_label = match self.settings.appearance.theme {
+            ThemeMode::Dark => "Dark",
+            ThemeMode::Light => "Light",
+            ThemeMode::System => "System",
+        };
+
+        let settings_scan_paths_label = if self.settings.library.scan_paths.is_empty() {
+            "No scan paths configured".to_string()
+        } else {
+            self.settings
+                .library
+                .scan_paths
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
 
         let (np_title, np_artist, np_liked, np_dur_secs) = self
             .catalog
@@ -614,8 +1123,19 @@ impl NativeAuralisApp {
             active_playlist: self.active_playlist,
             query: &self.search.text,
             search_focused: self.search_focused,
+            status_banner: &self.status_banner,
             section_title,
             track_count_label: &track_count_label,
+            downloads: &self.downloads,
+            settings_theme_label,
+            settings_gapless: self.settings.audio.gapless_playback,
+            settings_normalize: self.settings.audio.normalize_audio,
+            settings_auto_import: self.settings.library.auto_import,
+            settings_scan_paths_label: &settings_scan_paths_label,
+            sync_status_label: &self.sync_status_label,
+            pairing_code: &self.pairing_code,
+            pairing_ticket: &self.pairing_ticket,
+            paired_devices: &self.paired_devices,
             scroll_y: self.scroll_y,
             top_spacer_h,
             bottom_spacer_h,
@@ -665,7 +1185,7 @@ impl NativeAuralisApp {
     /// Launch the native Auralis application (zero Tauri).
     ///
     /// - When compiled with `--features link-zgraphics` and given SPIR-V shaders
-    ///   (`auralis <ui_sdf.vert.spv> <ui_sdf.frag.spv>` or default
+    ///   (CLI args, `build.rs`-discovered `AURALIS_UI_{VERT,FRAG}_SPV`, or
     ///   `shaders/ui_sdf.{vert,frag}.spv`), opens a live `z-graphics` window.
     /// - With `--headless` (or when built without `link-zgraphics`), runs a native
     ///   `MockBackend` frame against the real SQLite database and exits cleanly.
@@ -694,10 +1214,12 @@ impl NativeAuralisApp {
             let vert_path = args
                 .get(1)
                 .map(PathBuf::from)
+                .or_else(|| option_env!("AURALIS_UI_VERT_SPV").map(PathBuf::from))
                 .unwrap_or_else(|| PathBuf::from("shaders/ui_sdf.vert.spv"));
             let frag_path = args
                 .get(2)
                 .map(PathBuf::from)
+                .or_else(|| option_env!("AURALIS_UI_FRAG_SPV").map(PathBuf::from))
                 .unwrap_or_else(|| PathBuf::from("shaders/ui_sdf.frag.spv"));
             if let (Ok(vert_spv), Ok(frag_spv)) =
                 (std::fs::read(&vert_path), std::fs::read(&frag_path))
@@ -747,7 +1269,8 @@ fn format_mmss(secs: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::AudioFormat;
+    use crate::domain::models::DeviceType;
+    use crate::domain::repositories::SyncRepository;
 
     #[test]
     fn native_app_loads_sqlite_library_and_persists_favorite_without_tauri() {
@@ -802,7 +1325,6 @@ mod tests {
         assert!(r1.batch_count > 0);
         assert!(r1.atlas_uploaded);
 
-        // Select t1 and toggle favorite -> must persist to SQLite!
         let t1_row_id = app
             .catalog
             .iter()
@@ -822,7 +1344,6 @@ mod tests {
             "ToggleLike must persist favorite state to SQLite"
         );
 
-        // Search filter reduces visible rows to 1 and activates IME
         app.handle_event(UiEvent::FocusSearch);
         frame.begin_frame(1280.0, 800.0, 1.0);
         let s2 = app.step_frame(
@@ -832,6 +1353,109 @@ mod tests {
         );
         assert_eq!(s2.total_filtered_rows, 1);
         assert!(app.ime_visible());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn native_app_playlist_crud_persists_to_sqlite() {
+        let tmp = std::env::temp_dir().join(format!("auralis_pl_test_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut app = NativeAuralisApp::new(&tmp).expect("NativeAuralisApp::new");
+        let track = Track::new(
+            "Gymnopedie No. 1".into(),
+            "/music/satie.flac".into(),
+            210,
+            AudioFormat::Flac,
+        );
+        app.rt.block_on(app.track_repo.insert(&track)).unwrap();
+        app.reload_from_db();
+
+        app.search.text = "Focus Mix".into();
+        app.handle_event(UiEvent::CreatePlaylist);
+        assert_eq!(app.playlist_count(), 1);
+        assert_eq!(app.playlists[0].name, "Focus Mix");
+
+        app.handle_event(UiEvent::AddPlayingToPlaylist);
+        assert_eq!(app.playlists[0].track_ids.len(), 1);
+        assert_eq!(app.playlists[0].track_ids[0], track.id);
+
+        app.handle_event(UiEvent::DeleteActivePlaylist);
+        assert_eq!(app.playlist_count(), 0);
+        assert_eq!(app.active_playlist, 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn native_app_settings_editor_persists_and_reloads() {
+        let tmp = std::env::temp_dir().join(format!("auralis_cfg_test_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut app = NativeAuralisApp::new(&tmp).expect("NativeAuralisApp::new");
+        let initial_theme = app.settings().appearance.theme;
+        let initial_gapless = app.settings().audio.gapless_playback;
+        let initial_norm = app.settings().audio.normalize_audio;
+        let initial_auto = app.settings().library.auto_import;
+
+        app.handle_event(UiEvent::CycleTheme);
+        app.handle_event(UiEvent::ToggleGapless);
+        app.handle_event(UiEvent::ToggleNormalize);
+        app.handle_event(UiEvent::ToggleAutoImport);
+        app.handle_event(UiEvent::SaveSettings);
+
+        let reloaded = Settings::load_from_path(app.config_path()).expect("reload settings.toml");
+        assert_ne!(reloaded.appearance.theme, initial_theme);
+        assert_eq!(reloaded.audio.gapless_playback, !initial_gapless);
+        assert_eq!(reloaded.audio.normalize_audio, !initial_norm);
+        assert_eq!(reloaded.library.auto_import, !initial_auto);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn native_app_renders_downloads_settings_sync_and_scans_library() {
+        let tmp = std::env::temp_dir().join(format!("auralis_views_test_{}", Uuid::new_v4()));
+        let music_dir = tmp.join("music");
+        std::fs::create_dir_all(&music_dir).unwrap();
+
+        let mut app = NativeAuralisApp::new(&tmp).expect("NativeAuralisApp::new");
+
+        let added = app.scan_library(Some(music_dir));
+        assert_eq!(added, 0);
+        assert!(app.status_banner().contains("Library scan complete"));
+
+        let dev = PairedDevice::new("Pixel 9 Pro".into(), DeviceType::Mobile);
+        app.rt
+            .block_on(app.sync_repo.save_paired_device(&dev))
+            .expect("save paired device");
+
+        let mut atlas = FontAtlas::new(512, 512);
+        let mut renderer = ZGraphicsRenderer::new(MockBackend::new());
+        let mut frame = UiFrame::new(1280.0, 800.0, 1.0);
+
+        for nav_id in [4u64, 5u64, 6u64] {
+            app.handle_event(UiEvent::SelectNav { id: nav_id });
+            frame.begin_frame(1280.0, 800.0, 1.0);
+            let _ = app.step_frame(&mut frame, &mut atlas, &[]);
+            let stats = renderer
+                .render_frame(&frame, &mut atlas)
+                .expect("render secondary panel");
+            assert!(stats.vertex_count > 0, "nav {nav_id} must produce vertices");
+            assert!(stats.batch_count > 0, "nav {nav_id} must produce batches");
+        }
+
+        assert_eq!(app.paired_device_count(), 1);
+        app.handle_event(UiEvent::StartPairing);
+        assert!(
+            app.pairing_code().starts_with("Pairing PIN:"),
+            "StartPairing should populate PIN, got: {}",
+            app.pairing_code()
+        );
+        let dev_row_id = app.paired_devices[0].id;
+        app.handle_event(UiEvent::UnpairDevice { id: dev_row_id });
+        assert_eq!(app.paired_device_count(), 0);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
