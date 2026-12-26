@@ -658,3 +658,28 @@ fn codegen_compiles_search_list_zui() {
     assert!(generated.contains("RawHitEvent::Scroll"));
 }
 
+
+#[test]
+fn codegen_compiles_auralis_shell_zui() {
+    let src = include_str!("../examples/auralis_shell.zui");
+    let generated = compile_to_rust(src, "examples/auralis_shell.zui").expect("valid auralis_shell.zui");
+    assert!(generated.contains("pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) -> NodeIdx"));
+    for ev in [
+        "SelectNav { id: u64 }",
+        "SelectPlaylist { id: u64 }",
+        "FocusSearch",
+        "ClearSearch",
+        "ScrollTracks { delta_y: f32 }",
+        "PlayTrack { id: u64 }",
+        "ToggleLike",
+        "ToggleShuffle",
+        "PrevTrack",
+        "TogglePlayPause",
+        "NextTrack",
+        "ToggleRepeat",
+        "SeekTo { value: f32 }",
+        "SetVolume { value: f32 }",
+    ] {
+        assert!(generated.contains(ev), "missing generated event: {ev}");
+    }
+}

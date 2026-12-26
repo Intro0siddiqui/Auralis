@@ -1,0 +1,282 @@
+// Auralis v2 native shell screen in .zui DSL.
+// Uses Deep Metallic Obsidian design tokens from ui/styles/tokens.css:
+// bg-0 #020406, bg-1 #06090e, bg-2 #0b1017, bg-3 #121924,
+// text-1 #f8fafc, text-2 #b4bfcc, text-3 #737d8c,
+// accent #6ee7ff, accent-2 #a78bfa, danger #fb7185.
+view auralis_shell(app: &ShellView) {
+    col(id: "app_shell", bg: #06090e) {
+        // Upper workspace: Sidebar + Main Content
+        row(id: "workspace", grow: 1) {
+            // Left Sidebar Navigation
+            col(
+                id: "sidebar",
+                w: 224px,
+                gap: 12px,
+                pad: (16px, 12px, 16px, 12px),
+                bg: #0b1017,
+                border: 1px #1a2230
+            ) {
+                row(id: "brand_header", h: 32px, gap: 6px, pad: (4px, 8px)) {
+                    text(size: 18, color: #6ee7ff) {"AURALIS"};
+                    text(size: 11, color: #737d8c) {"v2"};
+                }
+
+                // Primary navigation items (Home, Search, Library, Downloads, Settings)
+                col(id: "nav_list", gap: 4px) {
+                    for nav in app.nav_items {
+                        row(
+                            id: {nav.id},
+                            h: 38px,
+                            gap: 10px,
+                            pad: (8px, 12px),
+                            radius: 10px,
+                            bg: {if nav.id == app.active_nav { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
+                            on_click: SelectNav(nav.id)
+                        ) {
+                            text(
+                                size: 13,
+                                color: {if nav.id == app.active_nav { 0x6ee7_ffffu32 } else { 0xb4bf_ccffu32 }}
+                            ) {&nav.label};
+                        }
+                    }
+                }
+
+                // Playlists shortcut section
+                col(id: "playlist_section", grow: 1, gap: 4px, pad: (10px, 0px, 0px, 0px)) {
+                    row(h: 24px, pad: (2px, 12px)) {
+                        text(size: 11, color: #737d8c) {"PLAYLISTS"};
+                    }
+                    for pl in app.playlists {
+                        row(
+                            id: {pl.id},
+                            h: 34px,
+                            gap: 8px,
+                            pad: (6px, 12px),
+                            radius: 8px,
+                            bg: {if pl.id == app.active_playlist { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
+                            on_click: SelectPlaylist(pl.id)
+                        ) {
+                            text(
+                                size: 13,
+                                color: {if pl.id == app.active_playlist { 0xa78b_faffu32 } else { 0xb4bf_ccffu32 }}
+                            ) {&pl.name};
+                        }
+                    }
+                }
+            }
+
+            // Main Content Area: Search Bar + Section Header + Virtualized Track List
+            col(
+                id: "main_content",
+                grow: 1,
+                gap: 12px,
+                pad: (16px, 20px, 12px, 20px),
+                bg: #06090e
+            ) {
+                // Search Bar Row
+                row(id: "search_row", h: 42px, gap: 10px) {
+                    input(
+                        id: "search_input",
+                        grow: 1,
+                        h: 40px,
+                        pad: (10px, 14px),
+                        radius: 10px,
+                        bg: #0b1017,
+                        border: 1px #1e293b,
+                        color: #f8fafc,
+                        size: 14,
+                        value: {app.query},
+                        placeholder: "Search tracks, artists, or paste YouTube URL...",
+                        focused: {app.search_focused},
+                        on_focus: FocusSearch
+                    );
+                    if !app.query.is_empty() {
+                        row(
+                            id: "clear_search_btn",
+                            w: 68px,
+                            h: 40px,
+                            pad: (10px, 14px),
+                            radius: 10px,
+                            bg: #121924,
+                            border: 1px #1e293b,
+                            on_click: ClearSearch
+                        ) {
+                            text(size: 13, color: #b4bfcc) {"Clear"};
+                        }
+                    }
+                }
+
+                // Active Section Header
+                row(id: "section_header", h: 28px, gap: 12px, pad: (2px, 4px)) {
+                    text(size: 16, color: #f8fafc) {app.section_title};
+                    text(size: 12, color: #737d8c) {app.track_count_label};
+                }
+
+                // Virtualized Scrollable Track List
+                scroll(
+                    id: "track_list_scroll",
+                    grow: 1,
+                    gap: 4px,
+                    scroll_y: {app.scroll_y},
+                    on_scroll: ScrollTracks
+                ) {
+                    if app.top_spacer_h > 0.0 {
+                        box(id: "top_spacer", h: {app.top_spacer_h});
+                    }
+                    for track in app.visible_tracks {
+                        row(
+                            id: {track.id},
+                            h: 56px,
+                            gap: 12px,
+                            pad: (6px, 12px),
+                            radius: 10px,
+                            bg: {if track.id == app.playing_track_id { 0x1219_24ffu32 } else { 0x0b10_17ffu32 }},
+                            on_click: PlayTrack(track.id)
+                        ) {
+                            image(w: 44px, h: 44px, radius: 8px, src: {track.cover_tex});
+                            col(grow: 1, gap: 2px) {
+                                text(
+                                    size: 14,
+                                    color: {if track.id == app.playing_track_id { 0x6ee7_ffffu32 } else { 0xf8fa_fcffu32 }}
+                                ) {&track.title};
+                                text(size: 12, color: #b4bfcc) {&track.artist};
+                            }
+                            text(size: 12, color: #737d8c) {&track.album};
+                            text(size: 12, color: #737d8c) {&track.duration};
+                        }
+                    }
+                    if app.bottom_spacer_h > 0.0 {
+                        box(id: "bottom_spacer", h: {app.bottom_spacer_h});
+                    }
+                }
+            }
+        }
+
+        // Bottom Now-Playing Bar
+        row(
+            id: "player_bar",
+            h: 78px,
+            gap: 16px,
+            pad: (12px, 18px),
+            bg: #0b1017,
+            border: 1px #1e293b
+        ) {
+            // Left: Current Track Artwork, Info, and Like Button
+            row(id: "player_track", w: 280px, gap: 12px) {
+                image(w: 52px, h: 52px, radius: 10px, src: {app.now_playing_cover_tex});
+                col(grow: 1, gap: 3px) {
+                    text(size: 14, color: #f8fafc) {app.now_playing_title};
+                    text(size: 12, color: #b4bfcc) {app.now_playing_artist};
+                }
+                row(
+                    id: "like_btn",
+                    w: 32px,
+                    h: 32px,
+                    pad: (7px, 9px),
+                    radius: 8px,
+                    bg: #121924,
+                    on_click: ToggleLike
+                ) {
+                    text(
+                        size: 13,
+                        color: {if app.now_playing_liked { 0xfb71_85ffu32 } else { 0x737d_8cffu32 }}
+                    ) {"*"};
+                }
+            }
+
+            // Center: Transport Controls + Seek Slider
+            col(id: "player_controls", grow: 1, gap: 8px) {
+                row(id: "control_buttons", h: 30px, gap: 10px) {
+                    row(
+                        id: "shuffle_btn",
+                        w: 44px,
+                        h: 28px,
+                        pad: (6px, 8px),
+                        radius: 8px,
+                        bg: {if app.shuffle { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
+                        on_click: ToggleShuffle
+                    ) {
+                        text(
+                            size: 11,
+                            color: {if app.shuffle { 0x6ee7_ffffu32 } else { 0x737d_8cffu32 }}
+                        ) {"SHF"};
+                    }
+                    row(
+                        id: "prev_btn",
+                        w: 44px,
+                        h: 28px,
+                        pad: (6px, 8px),
+                        radius: 8px,
+                        bg: #121924,
+                        on_click: PrevTrack
+                    ) {
+                        text(size: 12, color: #f8fafc) {"<<"};
+                    }
+                    row(
+                        id: "play_pause_btn",
+                        w: 64px,
+                        h: 28px,
+                        pad: (6px, 12px),
+                        radius: 14px,
+                        bg: #6ee7ff,
+                        on_click: TogglePlayPause
+                    ) {
+                        text(size: 12, color: #020406) {if app.is_playing { "PAUSE" } else { "PLAY" }};
+                    }
+                    row(
+                        id: "next_btn",
+                        w: 44px,
+                        h: 28px,
+                        pad: (6px, 8px),
+                        radius: 8px,
+                        bg: #121924,
+                        on_click: NextTrack
+                    ) {
+                        text(size: 12, color: #f8fafc) {">>"};
+                    }
+                    row(
+                        id: "repeat_btn",
+                        w: 44px,
+                        h: 28px,
+                        pad: (6px, 8px),
+                        radius: 8px,
+                        bg: {if app.repeat { 0x1219_24ffu32 } else { 0x0000_0000u32 }},
+                        on_click: ToggleRepeat
+                    ) {
+                        text(
+                            size: 11,
+                            color: {if app.repeat { 0xa78b_faffu32 } else { 0x737d_8cffu32 }}
+                        ) {"RPT"};
+                    }
+                }
+                row(id: "progress_row", h: 16px, gap: 8px) {
+                    text(size: 11, color: #737d8c) {app.elapsed_label};
+                    slider(
+                        id: "seek_slider",
+                        grow: 1,
+                        h: 12px,
+                        radius: 6px,
+                        bg: #121924,
+                        value: {app.progress},
+                        on_change: SeekTo
+                    );
+                    text(size: 11, color: #737d8c) {app.duration_label};
+                }
+            }
+
+            // Right: Volume Slider
+            row(id: "volume_controls", w: 168px, gap: 8px, pad: (16px, 0px, 0px, 0px)) {
+                text(size: 11, color: #737d8c) {"VOL"};
+                slider(
+                    id: "volume_slider",
+                    grow: 1,
+                    h: 12px,
+                    radius: 6px,
+                    bg: #121924,
+                    value: {app.volume},
+                    on_change: SetVolume
+                );
+            }
+        }
+    }
+}
