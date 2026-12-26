@@ -7,4 +7,5 @@ pub mod atlas;
 pub mod codegen;
 pub mod renderer;
 pub mod runtime;
+pub mod window;
 pub mod zgraphics_abi;

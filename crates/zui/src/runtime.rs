@@ -26,6 +26,7 @@ pub enum Kind {
     Button = 6,
     Slider = 7,
     Scroll = 8,
+    Input = 9,
 }
 
 pub mod flags {
@@ -40,6 +41,8 @@ pub mod flags {
     pub const HAS_TEXT: u16 = 1 << 8;
     pub const HAS_IMAGE: u16 = 1 << 9;
     pub const OPAQUE_IMAGE: u16 = 1 << 10;
+    pub const HIT_FOCUS: u16 = 1 << 11;
+    pub const FOCUSED: u16 = 1 << 12;
 }
 
 /// Compact event payload attached to interactive nodes (zero heap allocation).
@@ -77,6 +80,7 @@ pub struct UiNode {
     pub grow: f32,
     pub radius: f32,
     pub border_w: f32,
+    pub scroll_y: f32,
 
     // Packed RGBA8 (`0xRRGGBBAA`)
     pub bg: u32,
@@ -84,7 +88,7 @@ pub struct UiNode {
     pub fg: u32,
     pub font_size: f32,
 
-    /// Index into `text_spans`, `images`, or `sliders` depending on `kind`.
+    /// Index into `text_spans`, `images`, `sliders`, or `inputs` depending on `kind`.
     pub payload_idx: u32,
     /// Optional index into `UiFrame::events` (`NO_NODE` if none).
     pub event_idx: u32,
@@ -114,6 +118,7 @@ impl Default for UiNode {
             grow: 0.0,
             radius: 0.0,
             border_w: 0.0,
+            scroll_y: 0.0,
             bg: 0,
             border_color: 0,
             fg: 0xffff_ffff,
@@ -196,7 +201,137 @@ impl TextMeasurer for CachedTextMeasurer {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+/// Keyboard event (X11/xkbcommon keysym conventions).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyEvent {
+    pub scancode: u32,
+    pub keysym: u32,
+    pub pressed: bool,
+    pub modifiers: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextEditResult {
+    pub changed: bool,
+    pub submitted: bool,
+    pub escaped: bool,
+}
+
+/// Editable single-line text input state with UTF-8 char-boundary cursor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextInputState {
+    pub text: String,
+    /// Byte offset into `text`, always kept on a UTF-8 char boundary.
+    pub cursor: usize,
+    pub placeholder: String,
+}
+
+impl TextInputState {
+    pub fn new(placeholder: impl Into<String>) -> Self {
+        Self {
+            text: String::new(),
+            cursor: 0,
+            placeholder: placeholder.into(),
+        }
+    }
+
+    pub fn clamp_cursor(&mut self) {
+        if self.cursor >= self.text.len() {
+            self.cursor = self.text.len();
+            return;
+        }
+        while self.cursor > 0 && !self.text.is_char_boundary(self.cursor) {
+            self.cursor -= 1;
+        }
+    }
+
+    /// Apply typed UTF-8 text and pressed key events using X11 keysyms.
+    pub fn apply_input(&mut self, text_input: &str, keys: &[KeyEvent]) -> TextEditResult {
+        self.clamp_cursor();
+        let mut res = TextEditResult::default();
+
+        for ch in text_input.chars() {
+            if !ch.is_control() {
+                self.text.insert(self.cursor, ch);
+                self.cursor += ch.len_utf8();
+                res.changed = true;
+            }
+        }
+
+        for ev in keys {
+            if !ev.pressed {
+                continue;
+            }
+            match ev.keysym {
+                0xff08 => {
+                    // Backspace
+                    if self.cursor > 0 {
+                        if let Some((prev, _)) = self.text[..self.cursor].char_indices().next_back()
+                        {
+                            self.text.drain(prev..self.cursor);
+                            self.cursor = prev;
+                            res.changed = true;
+                        }
+                    }
+                }
+                0xffff => {
+                    // Delete
+                    if self.cursor < self.text.len() {
+                        if let Some(ch) = self.text[self.cursor..].chars().next() {
+                            self.text.drain(self.cursor..self.cursor + ch.len_utf8());
+                            res.changed = true;
+                        }
+                    }
+                }
+                0xff51 => {
+                    // Left
+                    if self.cursor > 0 {
+                        if let Some((prev, _)) = self.text[..self.cursor].char_indices().next_back()
+                        {
+                            self.cursor = prev;
+                        }
+                    }
+                }
+                0xff53 => {
+                    // Right
+                    if self.cursor < self.text.len() {
+                        if let Some(ch) = self.text[self.cursor..].chars().next() {
+                            self.cursor += ch.len_utf8();
+                        }
+                    }
+                }
+                0xff50 => {
+                    // Home
+                    self.cursor = 0;
+                }
+                0xff57 => {
+                    // End
+                    self.cursor = self.text.len();
+                }
+                0xff0d => {
+                    // Return
+                    res.submitted = true;
+                }
+                0xff1b => {
+                    // Escape
+                    res.escaped = true;
+                }
+                _ => {}
+            }
+        }
+
+        res
+    }
+}
+
+/// Text/placeholder spans for a `Kind::Input` node.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputPayload {
+    pub text_span: u32,
+    pub placeholder_span: u32,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct UiInputState {
     pub pointer_x: f32,
     pub pointer_y: f32,
@@ -208,12 +343,28 @@ pub struct UiInputState {
     /// `0` = none, `1` = click, `2` = slider drag
     pub active_kind: u8,
     pub hovered_id: u64,
+    pub focused_id: u64,
+    pub text_input: String,
+    pub key_events: Vec<KeyEvent>,
+}
+
+impl UiInputState {
+    /// Clears per-frame input deltas while preserving persistent pointer/focus state.
+    pub fn clear_frame_deltas(&mut self) {
+        self.pointer_just_pressed = false;
+        self.pointer_just_released = false;
+        self.scroll_delta_y = 0.0;
+        self.text_input.clear();
+        self.key_events.clear();
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RawHitEvent {
     Click(EventSlot),
     Slider { slot: EventSlot, value: f32 },
+    Scroll { slot: EventSlot, delta_y: f32 },
+    Focus(EventSlot),
 }
 
 pub struct UiFrame {
@@ -222,6 +373,7 @@ pub struct UiFrame {
     pub text_spans: Vec<(u32, u32)>,
     pub images: Vec<u32>,
     pub sliders: Vec<f32>,
+    pub inputs: Vec<InputPayload>,
     pub events: Vec<EventSlot>,
     /// Persistent across frames: `scroll_node_id -> scroll_y`.
     pub scroll_offsets: HashMap<u64, f32>,
@@ -239,6 +391,7 @@ impl UiFrame {
             text_spans: Vec::with_capacity(128),
             images: Vec::with_capacity(64),
             sliders: Vec::with_capacity(16),
+            inputs: Vec::with_capacity(16),
             events: Vec::with_capacity(64),
             scroll_offsets: HashMap::new(),
             scroll_content_h: HashMap::new(),
@@ -255,6 +408,7 @@ impl UiFrame {
         self.text_spans.clear();
         self.images.clear();
         self.sliders.clear();
+        self.inputs.clear();
         self.events.clear();
         self.viewport_w = viewport_w;
         self.viewport_h = viewport_h;
@@ -296,6 +450,17 @@ impl UiFrame {
     pub fn push_slider(&mut self, value: f32) -> u32 {
         let idx = self.sliders.len() as u32;
         self.sliders.push(value.clamp(0.0, 1.0));
+        idx
+    }
+
+    pub fn push_input(&mut self, value: &str, placeholder: &str) -> u32 {
+        let text_span = self.push_text(value);
+        let placeholder_span = self.push_text(placeholder);
+        let idx = self.inputs.len() as u32;
+        self.inputs.push(InputPayload {
+            text_span,
+            placeholder_span,
+        });
         idx
     }
 
@@ -345,9 +510,8 @@ impl UiFrame {
             .find(|n| n.id == scroll_id)
             .map(|n| (n.h - n.pad[0] - n.pad[2]).max(0.0))
             .unwrap_or(0.0);
-        let max_scroll = (content_h - view_h).max(0.0);
         let entry = self.scroll_offsets.entry(scroll_id).or_insert(0.0);
-        *entry = (*entry + delta_y).clamp(0.0, max_scroll);
+        *entry = clamp_scroll_y(*entry + delta_y, content_h, view_h);
     }
 
     /// Two-sweep iterative O(N) layout over the pre-order flat arena.
@@ -368,6 +532,24 @@ impl UiFrame {
                     measurer.measure(s, n.font_size)
                 }
                 Kind::Slider => (160.0, 20.0),
+                Kind::Input => {
+                    let text = if let Some(p) = self.inputs.get(n.payload_idx as usize) {
+                        let v = self.get_text(p.text_span);
+                        if v.is_empty() {
+                            self.get_text(p.placeholder_span)
+                        } else {
+                            v
+                        }
+                    } else {
+                        self.get_text(n.payload_idx)
+                    };
+                    let (tw, th) = if text.is_empty() {
+                        (0.0, n.font_size * 1.25)
+                    } else {
+                        measurer.measure(text, n.font_size)
+                    };
+                    (tw.max(120.0) + pad_x, th.max(n.font_size * 1.25) + pad_y)
+                }
                 Kind::Image => (0.0, 0.0),
                 Kind::Button if n.first_child == NO_NODE && (n.flags & flags::HAS_TEXT != 0) => {
                     let (tw, th) = measurer.measure(self.get_text(n.payload_idx), n.font_size);
@@ -457,16 +639,26 @@ impl UiFrame {
                 continue;
             }
 
+            let ix = n.x + n.pad[3];
+            let iw = (n.w - n.pad[1] - n.pad[3]).max(0.0);
+            let ih = (n.h - n.pad[0] - n.pad[2]).max(0.0);
+            let child_clip = if n.kind == Kind::Scroll {
+                intersect_rect(my_clip, (ix, n.y + n.pad[0], iw, ih))
+            } else {
+                my_clip
+            };
+
             let scroll_y = if n.kind == Kind::Scroll {
-                self.scroll_offsets.get(&n.id).copied().unwrap_or(0.0)
+                if n.scroll_y != 0.0 {
+                    n.scroll_y
+                } else {
+                    self.scroll_offsets.get(&n.id).copied().unwrap_or(0.0)
+                }
             } else {
                 0.0
             };
 
-            let ix = n.x + n.pad[3];
             let iy = n.y + n.pad[0] - scroll_y;
-            let iw = (n.w - n.pad[1] - n.pad[3]).max(0.0);
-            let ih = (n.h - n.pad[0] - n.pad[2]).max(0.0);
 
             match n.kind {
                 Kind::Row | Kind::Col | Kind::Scroll => {
@@ -536,10 +728,10 @@ impl UiFrame {
                             child.w = cross_len;
                             child.h = main_len;
                         }
-                        child.clip_x = my_clip.0;
-                        child.clip_y = my_clip.1;
-                        child.clip_w = my_clip.2;
-                        child.clip_h = my_clip.3;
+                        child.clip_x = child_clip.0;
+                        child.clip_y = child_clip.1;
+                        child.clip_w = child_clip.2;
+                        child.clip_h = child_clip.3;
 
                         cursor += main_len + n.gap;
                         c = cn.next_sibling;
@@ -559,10 +751,10 @@ impl UiFrame {
                         if cn.grow > 0.0 || (cn.flags & flags::FIXED_H == 0 && cn.h == 0.0) {
                             child.h = ih;
                         }
-                        child.clip_x = my_clip.0;
-                        child.clip_y = my_clip.1;
-                        child.clip_w = my_clip.2;
-                        child.clip_h = my_clip.3;
+                        child.clip_x = child_clip.0;
+                        child.clip_y = child_clip.1;
+                        child.clip_w = child_clip.2;
+                        child.clip_h = child_clip.3;
                         c = cn.next_sibling;
                     }
                 }
@@ -590,6 +782,7 @@ impl UiFrame {
         // 2. Reverse z-order walk: later nodes paint on top.
         let mut hit_click: Option<usize> = None;
         let mut hit_scroll: Option<usize> = None;
+        let mut hit_focus: Option<usize> = None;
         for idx in (0..self.nodes.len()).rev() {
             let n = &self.nodes[idx];
             if !hit_rect(n, input.pointer_x, input.pointer_y) {
@@ -599,10 +792,13 @@ impl UiFrame {
             {
                 hit_scroll = Some(idx);
             }
+            if hit_focus.is_none() && (n.flags & flags::HIT_FOCUS != 0 || n.kind == Kind::Input) {
+                hit_focus = Some(idx);
+            }
             if hit_click.is_none() && (n.flags & (flags::HIT_CLICK | flags::HIT_DRAG) != 0) {
                 hit_click = Some(idx);
             }
-            if hit_click.is_some() && hit_scroll.is_some() {
+            if hit_click.is_some() && hit_scroll.is_some() && hit_focus.is_some() {
                 break;
             }
         }
@@ -610,15 +806,31 @@ impl UiFrame {
         // 3. Scroll delta routes to innermost scrollable container under pointer.
         if input.scroll_delta_y != 0.0 {
             if let Some(sidx) = hit_scroll {
-                let sid = self.nodes[sidx].id;
-                self.apply_scroll_delta(sid, input.scroll_delta_y);
+                let n = self.nodes[sidx];
+                self.apply_scroll_delta(n.id, input.scroll_delta_y);
+                if let Some(&slot) = self.events.get(n.event_idx as usize) {
+                    out.push(RawHitEvent::Scroll {
+                        slot,
+                        delta_y: input.scroll_delta_y,
+                    });
+                }
             }
         }
 
-        // 4. Hover, press capture, and release-inside click.
+        // 4. Hover, focus, press capture, and release-inside click.
         input.hovered_id = hit_click.map(|i| self.nodes[i].id).unwrap_or(0);
 
         if input.pointer_just_pressed {
+            if let Some(fidx) = hit_focus {
+                let fn_node = self.nodes[fidx];
+                input.focused_id = fn_node.id;
+                if let Some(&slot) = self.events.get(fn_node.event_idx as usize) {
+                    out.push(RawHitEvent::Focus(slot));
+                }
+            } else {
+                input.focused_id = 0;
+            }
+
             if let Some(cidx) = hit_click {
                 let n = self.nodes[cidx];
                 input.active_id = n.id;
@@ -798,6 +1010,120 @@ impl UiFrame {
                         );
                     }
                 }
+                Kind::Input => {
+                    if (n.flags & (flags::HAS_BG | flags::HAS_BORDER)) != 0 {
+                        push_quad(
+                            &mut out,
+                            TEX_NONE,
+                            scissor,
+                            px,
+                            py,
+                            pw,
+                            ph,
+                            [0.0, 0.0, 1.0, 1.0],
+                            unpack_rgba8(n.bg),
+                            unpack_rgba8(n.border_color),
+                            [r_phys, bw_phys, MODE_ROUNDED_BOX, 0.0],
+                        );
+                    }
+
+                    let (value, placeholder) =
+                        if let Some(p) = self.inputs.get(n.payload_idx as usize) {
+                            (
+                                self.get_text(p.text_span),
+                                self.get_text(p.placeholder_span),
+                            )
+                        } else {
+                            (self.get_text(n.payload_idx), "")
+                        };
+
+                    let line_h = n.font_size * 1.25 * s;
+                    let inner_x = ((n.x + n.pad[3]) * s).round();
+                    let inner_y = (n.y + n.pad[0]) * s;
+                    let inner_h = (n.h - n.pad[0] - n.pad[2]).max(0.0) * s;
+                    let ty = (inner_y + ((inner_h - line_h) * 0.5).max(0.0)).round();
+
+                    let fg = unpack_rgba8(n.fg);
+                    let (display_text, text_color, is_placeholder) = if !value.is_empty() {
+                        (value, fg, false)
+                    } else {
+                        (placeholder, [fg[0], fg[1], fg[2], fg[3] * 0.5], true)
+                    };
+
+                    let mut caret_x = inner_x;
+                    if !display_text.is_empty() {
+                        if let Some(atlas) = atlas.as_deref_mut() {
+                            glyph_quads.clear();
+                            atlas.layout_text(
+                                display_text,
+                                n.font_size * s,
+                                inner_x,
+                                ty,
+                                &mut glyph_quads,
+                            );
+                            for g in &glyph_quads {
+                                push_quad(
+                                    &mut out,
+                                    TEX_FONT_ATLAS,
+                                    scissor,
+                                    g.x,
+                                    g.y,
+                                    g.w,
+                                    g.h,
+                                    g.uv,
+                                    text_color,
+                                    [0.0; 4],
+                                    [0.0, 0.0, MODE_FONT_GLYPH, 0.0],
+                                );
+                            }
+                            if !is_placeholder {
+                                if let Some(last) = glyph_quads.last() {
+                                    caret_x = last.x + last.w + s;
+                                }
+                            }
+                        } else {
+                            let est_w = (display_text.chars().count() as f32
+                                * n.font_size
+                                * 0.6
+                                * s)
+                                .min((pw - (n.pad[1] + n.pad[3]) * s).max(0.0));
+                            push_quad(
+                                &mut out,
+                                TEX_FONT_ATLAS,
+                                scissor,
+                                inner_x,
+                                ty,
+                                est_w.max(1.0),
+                                line_h,
+                                [0.0, 0.0, 1.0, 1.0],
+                                text_color,
+                                [0.0; 4],
+                                [0.0, 0.0, MODE_FONT_GLYPH, 0.0],
+                            );
+                            if !is_placeholder {
+                                caret_x = inner_x + est_w;
+                            }
+                        }
+                    }
+
+                    if n.flags & flags::FOCUSED != 0 {
+                        let caret_w = (2.0 * s).max(1.0).round();
+                        let caret_h = line_h.min(inner_h.max(line_h));
+                        push_quad(
+                            &mut out,
+                            TEX_NONE,
+                            scissor,
+                            caret_x.round(),
+                            ty,
+                            caret_w,
+                            caret_h,
+                            [0.0, 0.0, 1.0, 1.0],
+                            fg,
+                            [0.0; 4],
+                            [0.0, 0.0, MODE_ROUNDED_BOX, 0.0],
+                        );
+                    }
+                }
                 _ => {
                     if (n.flags & (flags::HAS_BG | flags::HAS_BORDER)) != 0 {
                         push_quad(
@@ -858,6 +1184,38 @@ pub fn unpack_rgba8(c: u32) -> [f32; 4] {
         ((c >> 8) & 0xff) as f32 / 255.0,
         (c & 0xff) as f32 / 255.0,
     ]
+}
+
+/// Clamp a vertical scroll offset to `[0.0, max(0.0, content_height - viewport_height)]`.
+#[inline]
+pub fn clamp_scroll_y(scroll_y: f32, content_height: f32, viewport_height: f32) -> f32 {
+    if !scroll_y.is_finite() {
+        return 0.0;
+    }
+    let max_scroll = (content_height - viewport_height).max(0.0);
+    scroll_y.clamp(0.0, max_scroll)
+}
+
+/// Compute the visible item index range (with overscan) for a uniform-height virtualized list.
+pub fn virtual_window(
+    total_items: usize,
+    item_height: f32,
+    scroll_y: f32,
+    viewport_height: f32,
+    overscan: usize,
+) -> std::ops::Range<usize> {
+    if total_items == 0 || item_height <= 0.0 || viewport_height <= 0.0 || !scroll_y.is_finite() {
+        return 0..0;
+    }
+    let sy = scroll_y.max(0.0);
+    let first = (sy / item_height).floor() as usize;
+    if first >= total_items {
+        return total_items..total_items;
+    }
+    let last = ((sy + viewport_height) / item_height).ceil() as usize;
+    let start = first.saturating_sub(overscan);
+    let end = last.saturating_add(overscan).min(total_items);
+    start..end
 }
 
 #[inline]

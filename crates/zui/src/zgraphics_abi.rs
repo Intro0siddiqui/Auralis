@@ -1,5 +1,5 @@
 //! Exact C ABI bindings and Vulkan constants matching
-//! `Intro0siddiqui/z-graphics` (`master` @ `548532455c76fefc4588c0e05d87e82a7b74a079`).
+//! `Intro0siddiqui/z-graphics` (`master` @ `bbcd4d8`).
 
 use std::ffi::c_void;
 use std::mem::{align_of, offset_of, size_of};
@@ -16,6 +16,10 @@ pub type ZgTexture = *mut c_void;
 /// always use the true Vulkan enum values `103` and `109`.
 pub const VK_FORMAT_R32G32_SFLOAT: u32 = 103;
 pub const VK_FORMAT_R32G32B32A32_SFLOAT: u32 = 109;
+
+/// Vulkan `VkIndexType` constants for `ZG_CmdBindIndexBuffer`.
+pub const VK_INDEX_TYPE_UINT16: u32 = 0;
+pub const VK_INDEX_TYPE_UINT32: u32 = 1;
 
 /// Vulkan shader stage bits matching `z-graphics` `VkPushConstantRange`.
 pub const VK_SHADER_STAGE_VERTEX_BIT: u32 = 1;
@@ -194,6 +198,11 @@ extern "C" {
     pub fn ZG_RecreateSwapchain(handle: ZgHandle, width: u32, height: u32) -> bool;
     pub fn ZG_Present(handle: ZgHandle);
     pub fn ZG_SetVSync(handle: ZgHandle, enabled: bool);
+    pub fn ZG_SetWindowTitle(window: ZgHandle, title: *const std::ffi::c_char);
+    pub fn ZG_GetWindowScale(window: ZgHandle) -> f32;
+    pub fn ZG_SetWindowScale(window: ZgHandle, scale: f32);
+    pub fn ZG_SetWindowUserData(window: ZgHandle, user_data: *mut c_void);
+    pub fn ZG_GetWindowUserData(window: ZgHandle) -> *mut c_void;
 
     pub fn ZG_CreateBuffer(handle: ZgHandle, size: usize, buffer_type: BufferType) -> ZgBuffer;
     pub fn ZG_DestroyBuffer(handle: ZgHandle, buffer: ZgBuffer);
@@ -262,6 +271,12 @@ extern "C" {
     );
     pub fn ZG_BindTexture(cmd: ZgCommandBuffer, texture: ZgTexture, binding: u32);
     pub fn ZG_CmdBindVertexBuffer(cmd: ZgCommandBuffer, buffer: ZgBuffer, offset: usize);
+    pub fn ZG_CmdBindIndexBuffer(
+        cmd: ZgCommandBuffer,
+        buffer: ZgBuffer,
+        offset: u64,
+        index_type: u32,
+    );
     pub fn ZG_CmdDraw(
         cmd: ZgCommandBuffer,
         vertex_count: u32,
@@ -269,8 +284,34 @@ extern "C" {
         first_vertex: u32,
         first_instance: u32,
     );
+    pub fn ZG_CmdDrawIndexed(
+        cmd: ZgCommandBuffer,
+        index_count: u32,
+        instance_count: u32,
+        first_index: u32,
+        vertex_offset: i32,
+        first_instance: u32,
+    );
 
-    pub fn ZG_SetPointerCallback(cb: Option<extern "C" fn(u32, f32, f32, u32, u32)>);
-    pub fn ZG_SetScrollCallback(cb: Option<extern "C" fn(f32, f32, f64, f64, u32, u32, u32)>);
+    pub fn ZG_SetTextInputCallback(
+        window: ZgHandle,
+        cb: Option<unsafe extern "C" fn(text: *const u8, len: u32, user_data: *mut c_void)>,
+    );
+    pub fn ZG_SetKeyExCallback(
+        window: ZgHandle,
+        cb: Option<
+            unsafe extern "C" fn(
+                scancode: u32,
+                keysym: u32,
+                state: u32,
+                modifiers: u32,
+                user_data: *mut c_void,
+            ),
+        >,
+    );
+    pub fn ZG_SetPointerCallback(
+        cb: Option<unsafe extern "C" fn(x: f64, y: f64, button: u32, state: u32)>,
+    );
+    pub fn ZG_SetScrollCallback(cb: Option<unsafe extern "C" fn(dx: f64, dy: f64)>);
     pub fn ZG_SetKeyboardCallback(cb: Option<extern "C" fn(u32, u32, u32)>);
 }

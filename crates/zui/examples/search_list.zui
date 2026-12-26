@@ -1,0 +1,41 @@
+// Sample searchable virtualized list view in .zui DSL.
+view search_list(query: &str, query_focused: bool, scroll_y: f32, items: &[TrackView]) {
+    col(gap: 8px, pad: (12px, 12px), bg: #1a1b26) {
+        input(
+            id: "search_box",
+            h: 36px,
+            pad: (8px, 12px),
+            radius: 6px,
+            bg: #24283b,
+            border: 1px #414868,
+            color: #e6e6eb,
+            size: 14,
+            value: {query},
+            placeholder: "Search tracks...",
+            focused: {query_focused},
+            on_focus: FocusSearch
+        );
+        scroll(
+            id: "results_scroll",
+            grow: 1,
+            gap: 4px,
+            scroll_y: {scroll_y},
+            on_scroll: ScrollResults
+        ) {
+            for item in items {
+                row(
+                    id: {item.id},
+                    h: 44px,
+                    gap: 10px,
+                    pad: (6px, 10px),
+                    radius: 6px,
+                    bg: #1f2335,
+                    on_click: SelectTrack(item.id)
+                ) {
+                    text(size: 14, color: #e6e6eb) {&item.title};
+                    text(size: 12, color: #9aa5ce) {&item.artist};
+                }
+            }
+        }
+    }
+}

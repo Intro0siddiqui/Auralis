@@ -70,6 +70,7 @@ pub enum NodeKind {
     Button,
     Slider,
     Scroll,
+    Input,
 }
 
 impl NodeKind {
@@ -84,6 +85,7 @@ impl NodeKind {
             "button" => Some(Self::Button),
             "slider" => Some(Self::Slider),
             "scroll" => Some(Self::Scroll),
+            "input" => Some(Self::Input),
             _ => None,
         }
     }
@@ -99,6 +101,7 @@ impl NodeKind {
             Self::Button => "Kind::Button",
             Self::Slider => "Kind::Slider",
             Self::Scroll => "Kind::Scroll",
+            Self::Input => "Kind::Input",
         }
     }
 }
@@ -552,7 +555,7 @@ impl<'a> Parser<'a> {
 
     fn parse_prop_val(&mut self, pname: &str) -> Result<PropVal, CompileError> {
         self.skip_ws();
-        if pname == "on_click" || pname == "on_change" {
+        if pname == "on_click" || pname == "on_change" || pname == "on_scroll" || pname == "on_focus" {
             let ev_name = self.parse_ident()?;
             let arg = if self.peek() == Some(b'(') {
                 self.pos += 1;
@@ -616,10 +619,18 @@ impl<'a> Parser<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EventKind {
+    Click,
+    Slider,
+    Scroll,
+    Focus,
+}
+
 #[derive(Clone, Debug)]
 struct EventDef {
     name: String,
-    is_slider: bool,
+    kind: EventKind,
     has_arg: bool,
     tag: u16,
 }
@@ -647,16 +658,25 @@ pub fn compile_to_rust(src: &str, source_label: &str) -> Result<String, CompileE
         let _ = writeln!(out, "#[derive(Clone, Copy, Debug, PartialEq)]");
         let _ = writeln!(out, "pub enum UiEvent {{");
         for ev in &events {
-            if ev.is_slider {
-                if ev.has_arg {
+            match (ev.kind, ev.has_arg) {
+                (EventKind::Slider, true) => {
                     let _ = writeln!(out, "    {} {{ id: u64, value: f32 }},", ev.name);
-                } else {
+                }
+                (EventKind::Slider, false) => {
                     let _ = writeln!(out, "    {} {{ value: f32 }},", ev.name);
                 }
-            } else if ev.has_arg {
-                let _ = writeln!(out, "    {} {{ id: u64 }},", ev.name);
-            } else {
-                let _ = writeln!(out, "    {},", ev.name);
+                (EventKind::Scroll, true) => {
+                    let _ = writeln!(out, "    {} {{ id: u64, delta_y: f32 }},", ev.name);
+                }
+                (EventKind::Scroll, false) => {
+                    let _ = writeln!(out, "    {} {{ delta_y: f32 }},", ev.name);
+                }
+                (EventKind::Click | EventKind::Focus, true) => {
+                    let _ = writeln!(out, "    {} {{ id: u64 }},", ev.name);
+                }
+                (EventKind::Click | EventKind::Focus, false) => {
+                    let _ = writeln!(out, "    {},", ev.name);
+                }
             }
         }
         let _ = writeln!(out, "}}\n");
@@ -664,32 +684,63 @@ pub fn compile_to_rust(src: &str, source_label: &str) -> Result<String, CompileE
         let _ = writeln!(out, "pub fn dispatch_ui_event(raw: RawHitEvent) -> UiEvent {{");
         let _ = writeln!(out, "    match raw {{");
         for ev in &events {
-            if ev.is_slider {
-                if ev.has_arg {
+            match (ev.kind, ev.has_arg) {
+                (EventKind::Slider, true) => {
                     let _ = writeln!(
                         out,
                         "        RawHitEvent::Slider {{ slot, value }} if slot.tag == {} => UiEvent::{} {{ id: slot.arg_u64, value }},",
                         ev.tag, ev.name
                     );
-                } else {
+                }
+                (EventKind::Slider, false) => {
                     let _ = writeln!(
                         out,
                         "        RawHitEvent::Slider {{ slot, value }} if slot.tag == {} => UiEvent::{} {{ value }},",
                         ev.tag, ev.name
                     );
                 }
-            } else if ev.has_arg {
-                let _ = writeln!(
-                    out,
-                    "        RawHitEvent::Click(slot) if slot.tag == {} => UiEvent::{} {{ id: slot.arg_u64 }},",
-                    ev.tag, ev.name
-                );
-            } else {
-                let _ = writeln!(
-                    out,
-                    "        RawHitEvent::Click(slot) if slot.tag == {} => UiEvent::{},",
-                    ev.tag, ev.name
-                );
+                (EventKind::Scroll, true) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Scroll {{ slot, delta_y }} if slot.tag == {} => UiEvent::{} {{ id: slot.arg_u64, delta_y }},",
+                        ev.tag, ev.name
+                    );
+                }
+                (EventKind::Scroll, false) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Scroll {{ slot, delta_y }} if slot.tag == {} => UiEvent::{} {{ delta_y }},",
+                        ev.tag, ev.name
+                    );
+                }
+                (EventKind::Focus, true) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Focus(slot) if slot.tag == {} => UiEvent::{} {{ id: slot.arg_u64 }},",
+                        ev.tag, ev.name
+                    );
+                }
+                (EventKind::Focus, false) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Focus(slot) if slot.tag == {} => UiEvent::{},",
+                        ev.tag, ev.name
+                    );
+                }
+                (EventKind::Click, true) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Click(slot) if slot.tag == {} => UiEvent::{} {{ id: slot.arg_u64 }},",
+                        ev.tag, ev.name
+                    );
+                }
+                (EventKind::Click, false) => {
+                    let _ = writeln!(
+                        out,
+                        "        RawHitEvent::Click(slot) if slot.tag == {} => UiEvent::{},",
+                        ev.tag, ev.name
+                    );
+                }
             }
         }
         let _ = writeln!(out, "        _ => unreachable!(\"invalid UiEvent tag\"),");
@@ -731,9 +782,15 @@ fn collect_events(stmts: &[Stmt], out: &mut Vec<EventDef>) {
                     if let PropVal::Event { name, arg } = &p.val {
                         if !out.iter().any(|e| e.name == *name) {
                             let tag = out.len() as u16;
+                            let kind = match p.name.as_str() {
+                                "on_change" => EventKind::Slider,
+                                "on_scroll" => EventKind::Scroll,
+                                "on_focus" => EventKind::Focus,
+                                _ => EventKind::Click,
+                            };
                             out.push(EventDef {
                                 name: name.clone(),
-                                is_slider: p.name == "on_change",
+                                kind,
                                 has_arg: arg.is_some(),
                                 tag,
                             });
@@ -809,16 +866,22 @@ fn emit_stmt(
             let mut radius_expr = "0.0f32".to_string();
             let mut border_w_expr = "0.0f32".to_string();
             let mut border_color_expr = "0u32".to_string();
+            let mut scroll_y_expr = "0.0f32".to_string();
             let mut has_border = false;
             let mut bg_expr: Option<String> = None;
             let mut fg_expr = "0xffff_ffffu32".to_string();
             let mut font_size_expr = "14.0f32".to_string();
             let mut clip_flag = node.kind == NodeKind::Scroll;
             let mut text_expr: Option<String> = None;
+            let mut input_val_expr: Option<String> = None;
+            let mut placeholder_expr: Option<String> = None;
+            let mut focused_expr: Option<String> = None;
             let mut img_expr: Option<String> = None;
             let mut slider_expr: Option<String> = None;
             let mut click_ev: Option<(u16, String)> = None;
             let mut change_ev: Option<(u16, String)> = None;
+            let mut scroll_ev: Option<(u16, String)> = None;
+            let mut focus_ev: Option<(u16, String)> = None;
 
             if let Some(ta) = &node.text_arg {
                 text_expr = Some(match ta {
@@ -864,6 +927,7 @@ fn emit_stmt(
                     "gap" => gap_expr = val_to_f32(&p.val),
                     "grow" => grow_expr = val_to_f32(&p.val),
                     "radius" => radius_expr = val_to_f32(&p.val),
+                    "scroll_y" => scroll_y_expr = val_to_f32(&p.val),
                     "bg" => bg_expr = Some(val_to_u32(&p.val)),
                     "color" => fg_expr = val_to_u32(&p.val),
                     "size" => font_size_expr = val_to_f32(&p.val),
@@ -886,6 +950,20 @@ fn emit_stmt(
                             _ => "\"\"".to_string(),
                         });
                     }
+                    "placeholder" => {
+                        placeholder_expr = Some(match &p.val {
+                            PropVal::Str(s) => format!("{s:?}"),
+                            PropVal::Expr(e) => e.clone(),
+                            _ => "\"\"".to_string(),
+                        });
+                    }
+                    "focused" => {
+                        focused_expr = Some(match &p.val {
+                            PropVal::Bool(b) => b.to_string(),
+                            PropVal::Expr(e) => e.clone(),
+                            _ => "false".to_string(),
+                        });
+                    }
                     "src" => {
                         img_expr = Some(match &p.val {
                             PropVal::Expr(e) => format!("({e}) as u32"),
@@ -893,7 +971,17 @@ fn emit_stmt(
                             _ => "0u32".to_string(),
                         });
                     }
-                    "value" => slider_expr = Some(val_to_f32(&p.val)),
+                    "value" => {
+                        if node.kind == NodeKind::Input {
+                            input_val_expr = Some(match &p.val {
+                                PropVal::Str(s) => format!("{s:?}"),
+                                PropVal::Expr(e) => e.clone(),
+                                _ => "\"\"".to_string(),
+                            });
+                        } else {
+                            slider_expr = Some(val_to_f32(&p.val));
+                        }
+                    }
                     "on_click" => {
                         if let PropVal::Event { name, arg } = &p.val {
                             let tag = events.iter().find(|e| e.name == *name).map(|e| e.tag).unwrap_or(0);
@@ -906,6 +994,20 @@ fn emit_stmt(
                             let tag = events.iter().find(|e| e.name == *name).map(|e| e.tag).unwrap_or(0);
                             let arg_e = arg.as_deref().map(|a| format!("({a}) as u64")).unwrap_or_else(|| "0u64".to_string());
                             change_ev = Some((tag, arg_e));
+                        }
+                    }
+                    "on_scroll" => {
+                        if let PropVal::Event { name, arg } = &p.val {
+                            let tag = events.iter().find(|e| e.name == *name).map(|e| e.tag).unwrap_or(0);
+                            let arg_e = arg.as_deref().map(|a| format!("({a}) as u64")).unwrap_or_else(|| "0u64".to_string());
+                            scroll_ev = Some((tag, arg_e));
+                        }
+                    }
+                    "on_focus" => {
+                        if let PropVal::Event { name, arg } = &p.val {
+                            let tag = events.iter().find(|e| e.name == *name).map(|e| e.tag).unwrap_or(0);
+                            let arg_e = arg.as_deref().map(|a| format!("({a}) as u64")).unwrap_or_else(|| "0u64".to_string());
+                            focus_ev = Some((tag, arg_e));
                         }
                     }
                     other => {
@@ -922,7 +1024,13 @@ fn emit_stmt(
             let node_var = format!("_n_{idx}");
             let _ = writeln!(out, "{pad}let {id_var}: u64 = {id_expr};");
 
-            let payload_expr = if let Some(te) = text_expr {
+            let payload_expr = if node.kind == NodeKind::Input {
+                let pv = format!("_inp_{idx}");
+                let val_e = input_val_expr.unwrap_or_else(|| "\"\"".to_string());
+                let ph_e = placeholder_expr.unwrap_or_else(|| "\"\"".to_string());
+                let _ = writeln!(out, "{pad}let {pv} = f.push_input({val_e}, {ph_e});");
+                pv
+            } else if let Some(te) = text_expr {
                 let pv = format!("_txt_{idx}");
                 let _ = writeln!(out, "{pad}let {pv} = f.push_text({te});");
                 pv
@@ -942,6 +1050,14 @@ fn emit_stmt(
                 let ev = format!("_ev_{idx}");
                 let _ = writeln!(out, "{pad}let {ev} = f.push_event(EventSlot {{ tag: {tag}, arg_u64: {arg_e} }});");
                 ev
+            } else if let Some((tag, arg_e)) = &scroll_ev {
+                let ev = format!("_ev_{idx}");
+                let _ = writeln!(out, "{pad}let {ev} = f.push_event(EventSlot {{ tag: {tag}, arg_u64: {arg_e} }});");
+                ev
+            } else if let Some((tag, arg_e)) = &focus_ev {
+                let ev = format!("_ev_{idx}");
+                let _ = writeln!(out, "{pad}let {ev} = f.push_event(EventSlot {{ tag: {tag}, arg_u64: {arg_e} }});");
+                ev
             } else if let Some((tag, arg_e)) = &click_ev {
                 let ev = format!("_ev_{idx}");
                 let _ = writeln!(out, "{pad}let {ev} = f.push_event(EventSlot {{ tag: {tag}, arg_u64: {arg_e} }});");
@@ -958,8 +1074,14 @@ fn emit_stmt(
             if clip_flag {
                 flag_terms.push("flags::CLIP".into());
             }
-            if node.kind == NodeKind::Scroll {
+            if node.kind == NodeKind::Scroll || scroll_ev.is_some() {
                 flag_terms.push("flags::HIT_SCROLL".into());
+            }
+            if node.kind == NodeKind::Input || focus_ev.is_some() {
+                flag_terms.push("flags::HIT_FOCUS".into());
+            }
+            if let Some(fe) = &focused_expr {
+                flag_terms.push(format!("if {fe} {{ flags::FOCUSED }} else {{ 0 }}"));
             }
             if has_w {
                 flag_terms.push("flags::FIXED_W".into());
@@ -987,7 +1109,7 @@ fn emit_stmt(
 
             let _ = writeln!(
                 out,
-                "{pad}let {node_var} = f.push_node(UiNode {{ parent: {parent_var}, id: {id_var}, w: {w_expr}, h: {h_expr}, pad: {pad_expr}, gap: {gap_expr}, grow: {grow_expr}, radius: {radius_expr}, border_w: {border_w_expr}, bg: {bg_var}, border_color: {border_color_expr}, fg: {fg_expr}, font_size: {font_size_expr}, payload_idx: {payload_expr}, event_idx: {ev_expr}, kind: {}, flags: {flags_expr}, ..UiNode::default() }});",
+                "{pad}let {node_var} = f.push_node(UiNode {{ parent: {parent_var}, id: {id_var}, w: {w_expr}, h: {h_expr}, pad: {pad_expr}, gap: {gap_expr}, grow: {grow_expr}, radius: {radius_expr}, border_w: {border_w_expr}, scroll_y: {scroll_y_expr}, bg: {bg_var}, border_color: {border_color_expr}, fg: {fg_expr}, font_size: {font_size_expr}, payload_idx: {payload_expr}, event_idx: {ev_expr}, kind: {}, flags: {flags_expr}, ..UiNode::default() }});",
                 node.kind.runtime_variant()
             );
             if is_top {

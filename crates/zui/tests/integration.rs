@@ -383,3 +383,278 @@ fn custom_glyph_rasterizer_plugs_into_atlas() {
     assert!(atlas.pixels().chunks_exact(4).any(|px| px == [180, 180, 180, 180]));
 }
 
+#[test]
+fn virtual_window_and_clamp_scroll_y_edge_cases() {
+    use zui::runtime::{clamp_scroll_y, virtual_window};
+
+    // clamp_scroll_y edge cases
+    assert_eq!(clamp_scroll_y(-20.0, 500.0, 200.0), 0.0);
+    assert_eq!(clamp_scroll_y(120.0, 500.0, 200.0), 120.0);
+    assert_eq!(clamp_scroll_y(400.0, 500.0, 200.0), 300.0);
+    assert_eq!(clamp_scroll_y(50.0, 100.0, 200.0), 0.0); // content < viewport
+    assert_eq!(clamp_scroll_y(f32::NAN, 500.0, 200.0), 0.0);
+    assert_eq!(clamp_scroll_y(f32::INFINITY, 500.0, 200.0), 0.0);
+
+    // virtual_window edge cases
+    assert_eq!(virtual_window(0, 40.0, 0.0, 200.0, 2), 0..0);
+    assert_eq!(virtual_window(10, 0.0, 0.0, 200.0, 2), 0..0);
+    assert_eq!(virtual_window(10, -5.0, 0.0, 200.0, 2), 0..0);
+    assert_eq!(virtual_window(10, 40.0, 0.0, 0.0, 2), 0..0);
+    assert_eq!(virtual_window(100, 50.0, -30.0, 200.0, 2), 0..6);
+    assert_eq!(virtual_window(100, 50.0, 250.0, 200.0, 1), 4..10);
+    assert_eq!(virtual_window(100, 50.0, 5000.0, 200.0, 2), 100..100);
+    assert_eq!(virtual_window(10, 50.0, 450.0, 200.0, 3), 6..10);
+}
+
+#[test]
+fn scroll_container_offset_scissor_clipping_and_wheel_hit_test() {
+    let mut f = UiFrame::new(300.0, 200.0, 1.0);
+    let mut tm = CachedTextMeasurer::new();
+
+    let scroll_ev = f.push_event(EventSlot { tag: 7, arg_u64: 42 });
+    let scroll = f.push_node(UiNode {
+        id: 100,
+        kind: Kind::Scroll,
+        w: 200.0,
+        h: 100.0,
+        pad: [10.0, 5.0, 10.0, 5.0],
+        scroll_y: 40.0,
+        event_idx: scroll_ev,
+        flags: flags::FIXED_W | flags::FIXED_H | flags::CLIP | flags::HIT_SCROLL,
+        ..UiNode::default()
+    });
+    let c0 = f.push_node(UiNode {
+        parent: scroll,
+        id: 101,
+        kind: Kind::Box,
+        w: 180.0,
+        h: 60.0,
+        bg: 0x3344_55ff,
+        flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_BG,
+        ..UiNode::default()
+    });
+    let c1 = f.push_node(UiNode {
+        parent: scroll,
+        id: 102,
+        kind: Kind::Box,
+        w: 180.0,
+        h: 60.0,
+        bg: 0x5566_77ff,
+        flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_BG,
+        ..UiNode::default()
+    });
+    let c2 = f.push_node(UiNode {
+        parent: scroll,
+        id: 103,
+        kind: Kind::Box,
+        w: 180.0,
+        h: 60.0,
+        bg: 0x7788_99ff,
+        flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_BG,
+        ..UiNode::default()
+    });
+
+    f.layout(&mut tm);
+
+    // Child Y positions shifted by pad_top (10) - scroll_y (40) = -30.
+    assert!((f.nodes[c0 as usize].y - (-30.0)).abs() < 0.01);
+    assert!((f.nodes[c1 as usize].y - 30.0).abs() < 0.01);
+    assert!((f.nodes[c2 as usize].y - 90.0).abs() < 0.01);
+
+    // Children clipped to Scroll's content box (x=5, y=10, w=190, h=80).
+    let n0 = f.nodes[c0 as usize];
+    assert_eq!((n0.clip_x, n0.clip_y, n0.clip_w, n0.clip_h), (5.0, 10.0, 190.0, 80.0));
+
+    let out = f.emit_batches();
+    // c0 (y=-30..30) and c1 (y=30..90) overlap clip y=10..90; c2 (y=90..150) is culled.
+    assert_eq!(out.batches.len(), 1); // coalesced under same scissor & TEX_NONE
+    assert_eq!(out.batches[0].vertex_count, 12);
+    assert_eq!(out.batches[0].scissor.x, 5);
+    assert_eq!(out.batches[0].scissor.y, 10);
+    assert_eq!(out.batches[0].scissor.w, 190);
+    assert_eq!(out.batches[0].scissor.h, 80);
+
+    // Wheel scroll event emitted on topmost HIT_SCROLL node under pointer.
+    let mut input = UiInputState {
+        pointer_x: 50.0,
+        pointer_y: 50.0,
+        scroll_delta_y: 25.0,
+        ..Default::default()
+    };
+    let mut hits = Vec::new();
+    f.hit_test(&mut input, &mut hits);
+    assert_eq!(
+        hits,
+        vec![RawHitEvent::Scroll {
+            slot: EventSlot { tag: 7, arg_u64: 42 },
+            delta_y: 25.0,
+        }]
+    );
+    assert_eq!(f.scroll_offsets.get(&100).copied(), Some(25.0));
+}
+
+#[test]
+fn text_input_focus_editing_utf8_and_caret_emission() {
+    use zui::atlas::FontAtlas;
+    use zui::runtime::{KeyEvent, TextInputState};
+
+    let key = |keysym: u32| KeyEvent {
+        scancode: 0,
+        keysym,
+        pressed: true,
+        modifiers: 0,
+    };
+
+    // UTF-8 editing + navigation + submit/escape
+    let mut state = TextInputState::new("Search...");
+    let r1 = state.apply_input("héllo 🚀", &[]);
+    assert!(r1.changed && !r1.submitted && !r1.escaped);
+    assert_eq!(state.text, "héllo 🚀");
+    assert_eq!(state.cursor, state.text.len());
+    assert!(state.text.is_char_boundary(state.cursor));
+
+    // Backspace deletes whole multibyte emoji
+    let r2 = state.apply_input("", &[key(0xff08)]);
+    assert!(r2.changed);
+    assert_eq!(state.text, "héllo ");
+
+    // Home, Right, Right -> between 'é' and 'l', then Delete removes 'l'
+    state.apply_input("", &[key(0xff50), key(0xff53), key(0xff53), key(0xffff)]);
+    assert_eq!(state.text, "hélo ");
+
+    // End + Return + Escape
+    let r3 = state.apply_input("", &[key(0xff57), key(0xff0d), key(0xff1b)]);
+    assert_eq!(state.cursor, state.text.len());
+    assert!(r3.submitted && r3.escaped);
+
+    // Left + insert multibyte in middle
+    state.apply_input("", &[key(0xff51)]);
+    state.apply_input("ñ", &[]);
+    assert_eq!(state.text, "héloñ ");
+
+    // clear_frame_deltas preserves persistent state
+    let mut input = UiInputState {
+        pointer_x: 40.0,
+        pointer_y: 20.0,
+        pointer_down: true,
+        pointer_just_pressed: true,
+        pointer_just_released: true,
+        scroll_delta_y: 12.0,
+        active_id: 9,
+        focused_id: 55,
+        text_input: "abc".into(),
+        key_events: vec![key(0xff0d)],
+        ..Default::default()
+    };
+    input.clear_frame_deltas();
+    assert_eq!(input.pointer_x, 40.0);
+    assert_eq!(input.pointer_y, 20.0);
+    assert!(input.pointer_down);
+    assert_eq!(input.active_id, 9);
+    assert_eq!(input.focused_id, 55);
+    assert!(!input.pointer_just_pressed);
+    assert!(!input.pointer_just_released);
+    assert_eq!(input.scroll_delta_y, 0.0);
+    assert!(input.text_input.is_empty());
+    assert!(input.key_events.is_empty());
+
+    // Focus/blur hit-testing
+    let mut f = UiFrame::new(300.0, 120.0, 1.0);
+    let mut atlas = FontAtlas::new(256, 256);
+    let root = f.push_node(UiNode { id: 1, kind: Kind::Col, ..UiNode::default() });
+    let ev_focus = f.push_event(EventSlot { tag: 3, arg_u64: 55 });
+    let inp_payload = f.push_input(&state.text, &state.placeholder);
+    f.push_node(UiNode {
+        parent: root,
+        id: 55,
+        kind: Kind::Input,
+        w: 200.0,
+        h: 36.0,
+        pad: [6.0, 8.0, 6.0, 8.0],
+        bg: 0x2428_3bff,
+        border_w: 1.0,
+        border_color: 0x4148_68ff,
+        fg: 0xe6e6_ebff,
+        font_size: 14.0,
+        payload_idx: inp_payload,
+        event_idx: ev_focus,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HAS_BG
+            | flags::HAS_BORDER
+            | flags::HIT_FOCUS
+            | flags::FOCUSED,
+        ..UiNode::default()
+    });
+    f.layout(&mut atlas);
+
+    let mut fin = UiInputState {
+        pointer_x: 50.0,
+        pointer_y: 18.0,
+        pointer_just_pressed: true,
+        pointer_down: true,
+        ..Default::default()
+    };
+    let mut hits = Vec::new();
+    f.hit_test(&mut fin, &mut hits);
+    assert_eq!(fin.focused_id, 55);
+    assert_eq!(hits, vec![RawHitEvent::Focus(EventSlot { tag: 3, arg_u64: 55 })]);
+
+    // Caret quad emitted (2px wide MODE_ROUNDED_BOX) when FOCUSED is set
+    let out = f.emit_batches_with_atlas(&mut atlas);
+    let has_caret = out.vertices.chunks_exact(6).any(|q| {
+        let w = q[1].position[0] - q[0].position[0];
+        (w - 2.0).abs() < 0.01 && q[0].params[2] == MODE_ROUNDED_BOX
+    });
+    assert!(has_caret, "expected 2px focused caret quad");
+
+    // Clicking outside clears focused_id
+    fin.pointer_y = 90.0;
+    fin.pointer_just_pressed = true;
+    hits.clear();
+    f.hit_test(&mut fin, &mut hits);
+    assert_eq!(fin.focused_id, 0);
+
+    // Empty input emits dimmer placeholder
+    let mut fe = UiFrame::new(300.0, 120.0, 1.0);
+    let p_empty = fe.push_input("", "Type here");
+    fe.push_node(UiNode {
+        id: 77,
+        kind: Kind::Input,
+        w: 200.0,
+        h: 36.0,
+        pad: [6.0, 8.0, 6.0, 8.0],
+        fg: 0xffff_ffff,
+        font_size: 14.0,
+        payload_idx: p_empty,
+        flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_FOCUS,
+        ..UiNode::default()
+    });
+    fe.layout(&mut atlas);
+    let out_e = fe.emit_batches();
+    let placeholder_quad = out_e
+        .vertices
+        .chunks_exact(6)
+        .find(|q| q[0].params[2] == MODE_FONT_GLYPH)
+        .expect("placeholder quad");
+    assert!(placeholder_quad[0].color[3] < 0.75);
+}
+
+#[test]
+fn codegen_compiles_search_list_zui() {
+    let src = include_str!("../examples/search_list.zui");
+    let generated = compile_to_rust(src, "examples/search_list.zui").expect("valid .zui");
+    assert!(generated.contains("pub enum UiEvent"));
+    assert!(generated.contains("FocusSearch,"));
+    assert!(generated.contains("ScrollResults { delta_y: f32 },"));
+    assert!(generated.contains("SelectTrack { id: u64 },"));
+    assert!(generated.contains("Kind::Input"));
+    assert!(generated.contains("Kind::Scroll"));
+    assert!(generated.contains("f.push_input(query, \"Search tracks...\")"));
+    assert!(generated.contains("scroll_y: (scroll_y) as f32"));
+    assert!(generated.contains("flags::HIT_FOCUS"));
+    assert!(generated.contains("flags::HIT_SCROLL"));
+    assert!(generated.contains("RawHitEvent::Focus"));
+    assert!(generated.contains("RawHitEvent::Scroll"));
+}
+
