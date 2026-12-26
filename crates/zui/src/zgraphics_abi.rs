@@ -1,15 +1,27 @@
 //! Exact C ABI bindings and Vulkan constants matching
-//! `Intro0siddiqui/z-graphics` (`master` @ `bbcd4d8`).
+//! `Intro0siddiqui/z-graphics` (`master` @ `a3a10d69a59e`).
 
 use std::ffi::c_void;
 use std::mem::{align_of, offset_of, size_of};
 
 pub type ZgHandle = *mut c_void;
+pub type ZawraGraphicsHandle = ZgHandle;
+pub type ZawraGraphicsWindow = ZgHandle;
 pub type ZgBuffer = *mut c_void;
 pub type ZgCommandBuffer = *mut c_void;
 pub type ZgPipeline = *mut c_void;
 pub type ZgShaderModule = *mut c_void;
 pub type ZgTexture = *mut c_void;
+
+pub type ZgPointerCallback = unsafe extern "C" fn(x: f64, y: f64, button: u32, state: u32);
+pub type ZgScrollCallback = unsafe extern "C" fn(dx: f64, dy: f64);
+pub type ZgImeVisibilityCallback = extern "C" fn(visible: bool, user_data: *mut c_void);
+
+/// Android touch action constants matching `z-graphics` `ZG_AndroidDispatchTouch`.
+pub const ZG_TOUCH_ACTION_DOWN: u32 = 0;
+pub const ZG_TOUCH_ACTION_UP: u32 = 1;
+pub const ZG_TOUCH_ACTION_MOVE: u32 = 2;
+pub const ZG_TOUCH_ACTION_CANCEL: u32 = 3;
 
 /// Vulkan `VkFormat` constants passed straight through `ZawraGraphicsVertexAttribute.format`.
 /// Note: `z-graphics/src/vulkan/c_abi.zig` has a typo defining `R32G32_SFLOAT = 101` (UINT);
@@ -314,4 +326,39 @@ extern "C" {
     );
     pub fn ZG_SetScrollCallback(cb: Option<unsafe extern "C" fn(dx: f64, dy: f64)>);
     pub fn ZG_SetKeyboardCallback(cb: Option<extern "C" fn(u32, u32, u32)>);
+
+    // Android ANativeWindow lifecycle
+    pub fn ZG_DetachNativeWindow(handle: ZawraGraphicsHandle);
+    pub fn ZG_ReplaceNativeWindow(
+        handle: ZawraGraphicsHandle,
+        new_window: *mut c_void,
+        width: u32,
+        height: u32,
+    ) -> bool;
+
+    // IME visibility
+    pub fn ZG_SetImeVisibilityCallback(
+        window: ZawraGraphicsWindow,
+        cb: Option<ZgImeVisibilityCallback>,
+    );
+    pub fn ZG_RequestImeVisibility(window: ZawraGraphicsWindow, visible: bool);
+
+    // Android native window / input dispatch
+    pub fn ZG_AndroidWrapNativeWindow(native_window: *mut c_void) -> ZawraGraphicsWindow;
+    pub fn ZG_AndroidDispatchTouch(
+        window: ZawraGraphicsWindow,
+        action: u32,
+        x: f32,
+        y: f32,
+        pointer_cb: Option<ZgPointerCallback>,
+        scroll_cb: Option<ZgScrollCallback>,
+    );
+    pub fn ZG_AndroidDispatchText(window: ZawraGraphicsWindow, text: *const u8, len: u32);
+    pub fn ZG_AndroidDispatchKey(
+        window: ZawraGraphicsWindow,
+        scancode: u32,
+        keysym: u32,
+        state: u32,
+        modifiers: u32,
+    );
 }

@@ -106,7 +106,8 @@ jobs:
           cp scripts/android/MediaPlaybackService.kt "$PKG_DIR/MediaPlaybackService.kt"
           cp scripts/android/MainActivity.kt "$PKG_DIR/MainActivity.kt"
           cp scripts/android/MediaStoreScanner.kt "$PKG_DIR/MediaStoreScanner.kt"
-          echo "Installed MediaPlaybackService.kt, MainActivity.kt, and MediaStoreScanner.kt from repo into $PKG_DIR"
+          cp scripts/android/PoTokenHarvesterBridge.kt "$PKG_DIR/PoTokenHarvesterBridge.kt"
+          echo "Installed MediaPlaybackService.kt, MainActivity.kt, MediaStoreScanner.kt, and PoTokenHarvesterBridge.kt from repo into $PKG_DIR"
 
           # Install ProGuard / R8 keep rules to protect JNI reflection targets from minification/stripping
           if [ -f "scripts/android/proguard-rules.pro" ]; then

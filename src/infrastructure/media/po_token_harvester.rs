@@ -17,13 +17,13 @@ use crate::infrastructure::media::po_token_cache::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
-use tracing::{debug, info};
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 use tracing::warn;
+use tracing::{debug, info};
 
 /// Default timeout for a single hidden WebView PO-token harvest.
 pub const DEFAULT_HARVEST_TIMEOUT: Duration = Duration::from_secs(18);
@@ -106,6 +106,47 @@ pub struct HarvestedPoToken {
     pub source: String,
 }
 
+type PendingHarvestSender = oneshot::Sender<Result<HarvestedPoToken, String>>;
+
+/// Process-wide handle to the active [`PoTokenHarvester`] so Android JNI
+/// callbacks can deliver harvested PO tokens or harvest errors back to Rust.
+static ACTIVE_HARVESTER: OnceLock<RwLock<Option<Arc<PoTokenHarvester>>>> = OnceLock::new();
+
+fn active_harvester_slot() -> &'static RwLock<Option<Arc<PoTokenHarvester>>> {
+    ACTIVE_HARVESTER.get_or_init(|| RwLock::new(None))
+}
+
+/// Register `harvester` as the active harvester targeted by Android JNI callbacks.
+pub fn register_active_harvester(harvester: Arc<PoTokenHarvester>) {
+    if let Ok(mut slot) = active_harvester_slot().write() {
+        *slot = Some(harvester);
+    }
+}
+
+/// Return a clone of the currently registered active harvester, if any.
+pub fn active_harvester() -> Option<Arc<PoTokenHarvester>> {
+    active_harvester_slot()
+        .read()
+        .ok()
+        .and_then(|slot| slot.clone())
+}
+
+/// Deliver a harvested PO token to the globally registered harvester.
+pub fn submit_global_harvested(payload: HarvestedPoToken) -> Result<bool, String> {
+    let Some(harvester) = active_harvester() else {
+        return Err("No active PoTokenHarvester registered".to_string());
+    };
+    harvester.submit_harvested(payload)
+}
+
+/// Deliver a harvest error to the globally registered harvester.
+pub fn fail_global_harvest(video_id: &str, error: &str) -> Result<bool, String> {
+    let Some(harvester) = active_harvester() else {
+        return Err("No active PoTokenHarvester registered".to_string());
+    };
+    harvester.fail_harvest(video_id, error)
+}
+
 /// Coordinates on-demand hidden WebView PO-token harvesting with SQLite caching
 /// and single-flight deduplication.
 ///
@@ -114,21 +155,24 @@ pub struct HarvestedPoToken {
 pub struct PoTokenHarvester {
     cache: PoTokenCache,
     single_flight: Arc<AsyncMutex<()>>,
-    pending: Arc<Mutex<HashMap<String, oneshot::Sender<HarvestedPoToken>>>>,
+    pending: Arc<Mutex<HashMap<String, PendingHarvestSender>>>,
     timeout: Duration,
     ttl_secs: i64,
 }
 
 impl PoTokenHarvester {
-    /// Create a harvester backed by `cache` with default 18s timeout and 8h TTL.
+    /// Create a harvester backed by `cache` with default 18s timeout and 8h TTL,
+    /// and register it globally so Android JNI callbacks can reach it.
     pub fn new(cache: PoTokenCache) -> Self {
-        Self {
+        let harvester = Self {
             cache,
             single_flight: Arc::new(AsyncMutex::new(())),
             pending: Arc::new(Mutex::new(HashMap::new())),
             timeout: DEFAULT_HARVEST_TIMEOUT,
             ttl_secs: DEFAULT_TTL_SECS,
-        }
+        };
+        register_active_harvester(Arc::new(harvester.clone()));
+        harvester
     }
 
     /// Override the harvest timeout.
@@ -148,17 +192,13 @@ impl PoTokenHarvester {
         &self.cache
     }
 
-    /// Deliver a PO token received from the `record_harvested_po_token` Tauri command
-    /// to any waiting harvest request.
-    ///
-    /// Returns `Ok(true)` if a pending waiter received the token.
-    pub fn submit_harvested(&self, payload: HarvestedPoToken) -> Result<bool, String> {
+    fn take_pending_sender(&self, video_id: &str) -> Result<Option<PendingHarvestSender>, String> {
         let mut map = self
             .pending
             .lock()
             .map_err(|e| format!("Harvester pending lock poisoned: {e}"))?;
 
-        let sender = map.remove(&payload.video_id).or_else(|| {
+        let sender = map.remove(video_id).or_else(|| {
             if map.len() == 1 {
                 let key = map.keys().next().cloned()?;
                 map.remove(&key)
@@ -166,9 +206,29 @@ impl PoTokenHarvester {
                 None
             }
         });
+        Ok(sender)
+    }
 
-        if let Some(tx) = sender {
-            let _ = tx.send(payload);
+    /// Deliver a PO token received from the `record_harvested_po_token` Tauri command
+    /// or Android JNI callback to any waiting harvest request.
+    ///
+    /// Returns `Ok(true)` if a pending waiter received the token.
+    pub fn submit_harvested(&self, payload: HarvestedPoToken) -> Result<bool, String> {
+        if let Some(tx) = self.take_pending_sender(&payload.video_id)? {
+            let _ = tx.send(Ok(payload));
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// Deliver a harvest error received from the Android WebView bridge to any
+    /// waiting harvest request so callers fail fast instead of waiting for timeout.
+    ///
+    /// Returns `Ok(true)` if a pending waiter received the error.
+    pub fn fail_harvest(&self, video_id: &str, error: &str) -> Result<bool, String> {
+        if let Some(tx) = self.take_pending_sender(video_id)? {
+            let _ = tx.send(Err(error.to_string()));
             Ok(true)
         } else {
             Ok(false)
@@ -251,7 +311,7 @@ impl PoTokenHarvester {
 
         // Ensure the pending entry is always removed on any exit path (including cancellation).
         struct PendingCleanupGuard {
-            pending: Arc<Mutex<HashMap<String, oneshot::Sender<HarvestedPoToken>>>>,
+            pending: Arc<Mutex<HashMap<String, PendingHarvestSender>>>,
             key: String,
         }
         impl Drop for PendingCleanupGuard {
@@ -286,16 +346,13 @@ impl PoTokenHarvester {
                 url_str.parse().map_err(|e| format!("Invalid URL: {e}"))?;
             let window_label = format!("po-harvester-{}", uuid::Uuid::new_v4());
 
-            let webview = WebviewWindowBuilder::new(
-                app,
-                &window_label,
-                WebviewUrl::External(parsed_url),
-            )
-            .visible(false)
-            .skip_taskbar(true)
-            .initialization_script(PO_HARVEST_HOOK_SCRIPT)
-            .build()
-            .map_err(|e| format!("Failed to create temporary harvester WebView: {e}"))?;
+            let webview =
+                WebviewWindowBuilder::new(app, &window_label, WebviewUrl::External(parsed_url))
+                    .visible(false)
+                    .skip_taskbar(true)
+                    .initialization_script(PO_HARVEST_HOOK_SCRIPT)
+                    .build()
+                    .map_err(|e| format!("Failed to create temporary harvester WebView: {e}"))?;
 
             let mut guard = WebviewCleanupGuard(Some(webview));
 
@@ -307,7 +364,7 @@ impl PoTokenHarvester {
             }
 
             match result {
-                Ok(Ok(token)) => {
+                Ok(Ok(Ok(token))) => {
                     info!(
                         video_id = %vid,
                         token_len = token.po_token.len(),
@@ -315,6 +372,7 @@ impl PoTokenHarvester {
                     );
                     Ok(token)
                 }
+                Ok(Ok(Err(err))) => Err(err),
                 Ok(Err(_)) => Err("PO-token harvest channel dropped without a token".to_string()),
                 Err(_) => {
                     warn!(
@@ -330,10 +388,238 @@ impl PoTokenHarvester {
             }
         }
 
-        #[cfg(not(desktop))]
+        #[cfg(target_os = "android")]
+        {
+            let timeout_ms = self.timeout.as_millis().min(i64::MAX as u128) as i64;
+            android_bridge::start_harvest(vid, timeout_ms)?;
+
+            match tokio::time::timeout(self.timeout, rx).await {
+                Ok(Ok(Ok(token))) => {
+                    info!(
+                        video_id = %vid,
+                        token_len = token.po_token.len(),
+                        "Successfully harvested PO token via Android hidden WebView"
+                    );
+                    Ok(token)
+                }
+                Ok(Ok(Err(err))) => {
+                    warn!(video_id = %vid, error = %err, "Android PO-token harvest failed");
+                    Err(err)
+                }
+                Ok(Err(_)) => Err("PO-token harvest channel dropped without a token".to_string()),
+                Err(_) => {
+                    warn!(
+                        video_id = %vid,
+                        timeout_secs = self.timeout.as_secs(),
+                        "Android PO-token harvest timed out"
+                    );
+                    Err(format!(
+                        "PO-token harvest timed out after {}s",
+                        self.timeout.as_secs()
+                    ))
+                }
+            }
+        }
+
+        #[cfg(all(not(desktop), not(target_os = "android")))]
         {
             drop(rx);
-            Err("On-demand OS WebView PO-token harvester is currently enabled on desktop platforms".to_string())
+            Err("On-demand OS WebView PO-token harvester is currently enabled on desktop and Android platforms".to_string())
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android_bridge {
+    use super::{fail_global_harvest, submit_global_harvested, HarvestedPoToken};
+    use crate::infrastructure::media::po_token_cache::clamp_ttl_secs;
+    use jni::{
+        objects::{GlobalRef, JClass, JString, JValue},
+        sys::jlong,
+        JNIEnv, JavaVM,
+    };
+    use std::sync::OnceLock;
+    use tracing::{debug, warn};
+
+    const BRIDGE_CLASS: &str = "com/auralis/v2/PoTokenHarvesterBridge";
+    static BRIDGE_CLASS_REF: OnceLock<GlobalRef> = OnceLock::new();
+    static VM: OnceLock<Option<JavaVM>> = OnceLock::new();
+
+    fn cached_vm() -> Option<&'static JavaVM> {
+        VM.get_or_init(|| {
+            let ptr = crate::android_jni::INITIAL_VM.load(std::sync::atomic::Ordering::SeqCst);
+            if ptr.is_null() {
+                warn!(
+                    "Android JavaVM not captured in JNI_OnLoad; PO-token harvester bridge disabled"
+                );
+                return None;
+            }
+            // SAFETY: `ptr` was captured from the live JavaVM in `JNI_OnLoad` (lib.rs).
+            unsafe { JavaVM::from_raw(ptr as *mut jni::sys::JavaVM) }.ok()
+        })
+        .as_ref()
+    }
+
+    fn class_via_app_loader(env: &mut JNIEnv<'_>, slashed: &str) -> jni::errors::Result<GlobalRef> {
+        let activity_thread = env.find_class("android/app/ActivityThread")?;
+        let app = env
+            .call_static_method(
+                activity_thread,
+                "currentApplication",
+                "()Landroid/app/Application;",
+                &[],
+            )?
+            .l()?;
+        if app.is_null() {
+            return Err(jni::errors::Error::NullPtr("currentApplication"));
+        }
+        let loader = env
+            .call_method(app, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+            .l()?;
+        let dotted = env.new_string(slashed.replace('/', "."))?;
+        let class = env
+            .call_method(
+                loader,
+                "loadClass",
+                "(Ljava/lang/String;)Ljava/lang/Class;",
+                &[JValue::Object(&dotted)],
+            )?
+            .l()?;
+        env.new_global_ref(class)
+    }
+
+    fn bridge_class(env: &mut JNIEnv<'_>) -> jni::errors::Result<&'static GlobalRef> {
+        if let Some(cached) = BRIDGE_CLASS_REF.get() {
+            return Ok(cached);
+        }
+        let global = match env
+            .find_class(BRIDGE_CLASS)
+            .and_then(|class| env.new_global_ref(class))
+        {
+            Ok(global) => global,
+            Err(_) => {
+                let _ = env.exception_clear();
+                class_via_app_loader(env, BRIDGE_CLASS)?
+            }
+        };
+        Ok(BRIDGE_CLASS_REF.get_or_init(move || global))
+    }
+
+    pub(super) fn start_harvest(video_id: &str, timeout_ms: i64) -> Result<(), String> {
+        let vm = cached_vm().ok_or_else(|| "Android JavaVM unavailable".to_string())?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| format!("Failed to attach thread to JavaVM: {e}"))?;
+
+        let class = bridge_class(&mut env).map_err(|e| {
+            let _ = env.exception_clear();
+            format!("Failed to resolve {BRIDGE_CLASS}: {e}")
+        })?;
+        let vid_jstr = env
+            .new_string(video_id)
+            .map_err(|e| format!("Failed to allocate JNI videoId string: {e}"))?;
+
+        env.call_static_method(
+            class,
+            "startHarvest",
+            "(Ljava/lang/String;J)V",
+            &[JValue::Object(&vid_jstr), JValue::Long(timeout_ms)],
+        )
+        .map_err(|e| {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+            format!("PoTokenHarvesterBridge.startHarvest failed: {e}")
+        })?;
+
+        Ok(())
+    }
+
+    #[no_mangle]
+    #[allow(non_snake_case)]
+    pub extern "system" fn Java_com_auralis_v2_PoTokenHarvesterBridge_nativeSubmitHarvested<
+        'local,
+    >(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        video_id: JString<'local>,
+        po_token: JString<'local>,
+        visitor_data: JString<'local>,
+        ttl_secs: jlong,
+    ) {
+        let vid: String = env
+            .get_string(&video_id)
+            .map(Into::into)
+            .unwrap_or_default();
+        let pot: String = env
+            .get_string(&po_token)
+            .map(Into::into)
+            .unwrap_or_default();
+        let vd: String = env
+            .get_string(&visitor_data)
+            .map(Into::into)
+            .unwrap_or_default();
+
+        if pot.is_empty() {
+            let _ = fail_global_harvest(&vid, "Empty PO token received from Android WebView");
+            return;
+        }
+
+        let _clamped_ttl = if ttl_secs > 0 {
+            Some(clamp_ttl_secs(ttl_secs))
+        } else {
+            None
+        };
+
+        let payload = HarvestedPoToken {
+            video_id: vid.clone(),
+            po_token: pot,
+            visitor_data: if vd.is_empty() { None } else { Some(vd) },
+            source: "android_webview_harvest".to_string(),
+        };
+
+        match submit_global_harvested(payload) {
+            Ok(delivered) => {
+                debug!(
+                    video_id = %vid,
+                    delivered,
+                    "Processed nativeSubmitHarvested callback"
+                );
+            }
+            Err(e) => {
+                warn!(video_id = %vid, error = %e, "Failed to deliver Android harvested PO token");
+            }
+        }
+    }
+
+    #[no_mangle]
+    #[allow(non_snake_case)]
+    pub extern "system" fn Java_com_auralis_v2_PoTokenHarvesterBridge_nativeFailHarvest<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        video_id: JString<'local>,
+        error: JString<'local>,
+    ) {
+        let vid: String = env
+            .get_string(&video_id)
+            .map(Into::into)
+            .unwrap_or_default();
+        let err: String = env
+            .get_string(&error)
+            .map(Into::into)
+            .unwrap_or_else(|_| "Unknown Android WebView harvest error".to_string());
+
+        match fail_global_harvest(&vid, &err) {
+            Ok(delivered) => {
+                debug!(
+                    video_id = %vid,
+                    delivered,
+                    error = %err,
+                    "Processed nativeFailHarvest callback"
+                );
+            }
+            Err(e) => {
+                warn!(video_id = %vid, error = %e, "Failed to deliver Android harvest error");
+            }
         }
     }
 }
@@ -341,6 +627,8 @@ impl PoTokenHarvester {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static GLOBAL_REGISTRY_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn submit_harvested_matches_exact_video_id() {
@@ -362,7 +650,10 @@ mod tests {
         };
 
         assert!(harvester.submit_harvested(payload.clone()).expect("submit"));
-        let received = rx.try_recv().expect("expected token");
+        let received = rx
+            .try_recv()
+            .expect("expected token")
+            .expect("expected Ok token");
         assert_eq!(received.po_token, "pot_abc");
         assert_eq!(received.visitor_data.as_deref(), Some("vis_xyz"));
     }
@@ -387,8 +678,55 @@ mod tests {
         };
 
         assert!(harvester.submit_harvested(payload).expect("submit"));
-        let received = rx.try_recv().expect("expected token");
+        let received = rx
+            .try_recv()
+            .expect("expected token")
+            .expect("expected Ok token");
         assert_eq!(received.po_token, "pot_single");
+    }
+
+    #[test]
+    fn global_registry_dispatches_submit_and_fail() {
+        let _guard = GLOBAL_REGISTRY_TEST_LOCK.lock().expect("test lock");
+        let cache = PoTokenCache::in_memory().expect("in-memory cache");
+        let harvester = PoTokenHarvester::new(cache);
+
+        // 1. Submit via global registry
+        let (tx_ok, mut rx_ok) = oneshot::channel();
+        harvester
+            .pending
+            .lock()
+            .expect("lock")
+            .insert("vid_ok".to_string(), tx_ok);
+
+        let payload = HarvestedPoToken {
+            video_id: "vid_ok".to_string(),
+            po_token: "pot_global".to_string(),
+            visitor_data: Some("vis_global".to_string()),
+            source: "android_webview_harvest".to_string(),
+        };
+        assert!(submit_global_harvested(payload).expect("global submit"));
+        let received = rx_ok
+            .try_recv()
+            .expect("expected message")
+            .expect("expected Ok token");
+        assert_eq!(received.po_token, "pot_global");
+        assert_eq!(received.visitor_data.as_deref(), Some("vis_global"));
+
+        // 2. Fail via global registry
+        let (tx_err, mut rx_err) = oneshot::channel();
+        harvester
+            .pending
+            .lock()
+            .expect("lock")
+            .insert("vid_err".to_string(), tx_err);
+
+        assert!(fail_global_harvest("vid_err", "WebView timeout").expect("global fail"));
+        let err = rx_err
+            .try_recv()
+            .expect("expected message")
+            .expect_err("expected Err");
+        assert_eq!(err, "WebView timeout");
     }
 
     #[test]

@@ -21,6 +21,40 @@ pub const XKB_KEY_RIGHT: u32 = 0xff53;
 pub const XKB_KEY_END: u32 = 0xff57;
 pub const XKB_KEY_DELETE: u32 = 0xffff;
 
+/// Tracks soft-keyboard (IME) visibility and only fires requests on transitions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImeVisibilityTracker {
+    visible: bool,
+    transitions: u64,
+}
+
+impl ImeVisibilityTracker {
+    pub const fn new() -> Self {
+        Self {
+            visible: false,
+            transitions: 0,
+        }
+    }
+
+    pub const fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    pub const fn transition_count(&self) -> u64 {
+        self.transitions
+    }
+
+    /// Updates desired IME visibility, returning `Some(focused)` only on transitions.
+    pub fn sync_ime_visibility(&mut self, focused: bool) -> Option<bool> {
+        if self.visible == focused {
+            return None;
+        }
+        self.visible = focused;
+        self.transitions += 1;
+        Some(focused)
+    }
+}
+
 /// Configuration for creating a `z-graphics` window and UI renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowConfig {
@@ -283,6 +317,7 @@ pub struct ZgWindowRunner {
     queue: *mut WindowEventQueue,
     width: u32,
     height: u32,
+    ime: ImeVisibilityTracker,
 }
 
 #[cfg(feature = "link-zgraphics")]
@@ -408,7 +443,56 @@ impl ZgWindowRunner {
             queue,
             width: cfg.width,
             height: cfg.height,
+            ime: ImeVisibilityTracker::new(),
         })
+    }
+
+    /// Returns the last requested soft-keyboard (IME) visibility state.
+    pub fn ime_visible(&self) -> bool {
+        self.ime.is_visible()
+    }
+
+    /// Requests soft-keyboard (IME) visibility only when `focused` transitions
+    /// from the previously requested state.
+    pub fn sync_ime_visibility(&mut self, focused: bool) -> Option<bool> {
+        let next = self.ime.sync_ime_visibility(focused)?;
+        if !self.window.is_null() {
+            unsafe {
+                crate::zgraphics_abi::ZG_RequestImeVisibility(self.window, next);
+            }
+        }
+        Some(next)
+    }
+
+    /// Detaches the underlying `ANativeWindow` surface when Android pauses or
+    /// destroys the native surface.
+    pub fn detach_native_window(&mut self) {
+        if !self.surface.is_null() {
+            unsafe {
+                crate::zgraphics_abi::ZG_DetachNativeWindow(self.surface);
+            }
+        }
+    }
+
+    /// Replaces the underlying `ANativeWindow` surface and updates stored
+    /// dimensions when the replacement succeeds.
+    pub fn replace_native_window(
+        &mut self,
+        new_window: *mut c_void,
+        width: u32,
+        height: u32,
+    ) -> bool {
+        if self.surface.is_null() {
+            return false;
+        }
+        let ok = unsafe {
+            crate::zgraphics_abi::ZG_ReplaceNativeWindow(self.surface, new_window, width, height)
+        };
+        if ok {
+            self.width = width;
+            self.height = height;
+        }
+        ok
     }
 
     /// Runs the window loop until `ZG_ShouldClose` returns `true`.
@@ -459,6 +543,11 @@ impl ZgWindowRunner {
 
             frame.begin_frame(self.width as f32 / scale, self.height as f32 / scale, scale);
             on_frame(&mut frame, &events, scale);
+            let input_focused = frame.nodes.iter().any(|n| {
+                n.kind == crate::runtime::Kind::Input
+                    && (n.flags & crate::runtime::flags::FOCUSED) != 0
+            });
+            self.sync_ime_visibility(input_focused);
             frame.layout(atlas);
 
             if let Some(renderer) = self.renderer.as_mut() {
@@ -646,5 +735,31 @@ mod tests {
         assert_eq!(XKB_KEY_RIGHT, 0xff53);
         assert_eq!(XKB_KEY_END, 0xff57);
         assert_eq!(XKB_KEY_DELETE, 0xffff);
+    }
+
+    #[test]
+    fn ime_visibility_transitions_only_fire_on_change() {
+        let mut tracker = ImeVisibilityTracker::new();
+        assert!(!tracker.is_visible());
+        assert_eq!(tracker.transition_count(), 0);
+
+        // false -> false is a no-op
+        assert_eq!(tracker.sync_ime_visibility(false), None);
+        assert_eq!(tracker.transition_count(), 0);
+
+        // false -> true fires show
+        assert_eq!(tracker.sync_ime_visibility(true), Some(true));
+        assert!(tracker.is_visible());
+        assert_eq!(tracker.transition_count(), 1);
+
+        // true -> true is a no-op
+        assert_eq!(tracker.sync_ime_visibility(true), None);
+        assert!(tracker.is_visible());
+        assert_eq!(tracker.transition_count(), 1);
+
+        // true -> false fires hide
+        assert_eq!(tracker.sync_ime_visibility(false), Some(false));
+        assert!(!tracker.is_visible());
+        assert_eq!(tracker.transition_count(), 2);
     }
 }

@@ -747,3 +747,176 @@ fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
     assert_eq!(unpacked.as_slice(), &expected);
     assert!(unpacked.iter().any(|&v| v > 0 && v < 255));
 }
+
+#[test]
+fn android_touch_drag_scroll_and_ime_visibility_transitions() {
+    use zui::atlas::FontAtlas;
+    use zui::runtime::{clamp_scroll_y, virtual_window, KeyEvent, TextInputState};
+    use zui::window::{ImeVisibilityTracker, XKB_KEY_ESCAPE};
+    use zui::zgraphics_abi::{
+        ZG_TOUCH_ACTION_CANCEL, ZG_TOUCH_ACTION_DOWN, ZG_TOUCH_ACTION_MOVE, ZG_TOUCH_ACTION_UP,
+    };
+
+    assert_eq!(ZG_TOUCH_ACTION_DOWN, 0);
+    assert_eq!(ZG_TOUCH_ACTION_UP, 1);
+    assert_eq!(ZG_TOUCH_ACTION_MOVE, 2);
+    assert_eq!(ZG_TOUCH_ACTION_CANCEL, 3);
+
+    const TOTAL_ITEMS: usize = 50;
+    const ROW_H: f32 = 40.0;
+    const VIEWPORT_H: f32 = 160.0;
+    const CONTENT_H: f32 = TOTAL_ITEMS as f32 * ROW_H;
+
+    let mut scroll_y = 0.0f32;
+    let mut drag_active = false;
+    let mut last_y = 0.0f32;
+    let mut dispatch_touch = |action: u32, y: f32, sy: &mut f32| match action {
+        ZG_TOUCH_ACTION_DOWN => {
+            drag_active = true;
+            last_y = y;
+        }
+        ZG_TOUCH_ACTION_MOVE if drag_active => {
+            // Finger moving up (negative dy) scrolls content down (positive scroll_y).
+            let delta_scroll = last_y - y;
+            last_y = y;
+            *sy = clamp_scroll_y(*sy + delta_scroll, CONTENT_H, VIEWPORT_H);
+        }
+        ZG_TOUCH_ACTION_UP | ZG_TOUCH_ACTION_CANCEL => {
+            drag_active = false;
+        }
+        _ => {}
+    };
+
+    // Initial virtual window
+    let win0 = virtual_window(TOTAL_ITEMS, ROW_H, scroll_y, VIEWPORT_H, 1);
+    assert_eq!(win0, 0..5);
+
+    // Touch drag down then swipe up 240px -> scroll_y = 240, window shifts forward
+    dispatch_touch(ZG_TOUCH_ACTION_DOWN, 300.0, &mut scroll_y);
+    dispatch_touch(ZG_TOUCH_ACTION_MOVE, 180.0, &mut scroll_y);
+    dispatch_touch(ZG_TOUCH_ACTION_MOVE, 60.0, &mut scroll_y);
+    dispatch_touch(ZG_TOUCH_ACTION_UP, 60.0, &mut scroll_y);
+    assert!((scroll_y - 240.0).abs() < 0.01);
+    let win1 = virtual_window(TOTAL_ITEMS, ROW_H, scroll_y, VIEWPORT_H, 1);
+    assert!(win1.start > win0.start && win1.end > win0.end);
+    assert_eq!(win1, 5..11);
+
+    // Overscroll past bottom clamps to content_h - viewport_h
+    dispatch_touch(ZG_TOUCH_ACTION_DOWN, 2000.0, &mut scroll_y);
+    dispatch_touch(ZG_TOUCH_ACTION_MOVE, -500.0, &mut scroll_y);
+    dispatch_touch(ZG_TOUCH_ACTION_CANCEL, -500.0, &mut scroll_y);
+    assert!((scroll_y - (CONTENT_H - VIEWPORT_H)).abs() < 0.01);
+
+    // Build Kind::Input + Kind::Scroll frame and verify IME visibility transitions
+    let mut atlas = FontAtlas::new(256, 256);
+    let mut ime = ImeVisibilityTracker::new();
+    let mut search = TextInputState::new("Search...");
+    let mut input = UiInputState::default();
+    let mut hits = Vec::new();
+
+    let build_scene = |f: &mut UiFrame, text: &str, focused: bool, sy: f32| {
+        f.begin_frame(320.0, 220.0, 1.0);
+        let root = f.push_node(UiNode {
+            id: 1,
+            kind: Kind::Col,
+            gap: 8.0,
+            ..UiNode::default()
+        });
+        let inp_payload = f.push_input(text, "Search...");
+        let inp_ev = f.push_event(EventSlot { tag: 1, arg_u64: 10 });
+        f.push_node(UiNode {
+            parent: root,
+            id: 10,
+            kind: Kind::Input,
+            w: 300.0,
+            h: 36.0,
+            payload_idx: inp_payload,
+            event_idx: inp_ev,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_FOCUS
+                | if focused { flags::FOCUSED } else { 0 },
+            ..UiNode::default()
+        });
+        let scroll = f.push_node(UiNode {
+            parent: root,
+            id: 20,
+            kind: Kind::Scroll,
+            w: 300.0,
+            h: VIEWPORT_H,
+            scroll_y: sy,
+            flags: flags::FIXED_W | flags::FIXED_H | flags::CLIP | flags::HIT_SCROLL,
+            ..UiNode::default()
+        });
+        for i in 0..4u64 {
+            f.push_node(UiNode {
+                parent: scroll,
+                id: 100 + i,
+                kind: Kind::Box,
+                w: 300.0,
+                h: ROW_H,
+                flags: flags::FIXED_W | flags::FIXED_H,
+                ..UiNode::default()
+            });
+        }
+    };
+
+    let mut frame = UiFrame::new(320.0, 220.0, 1.0);
+
+    // 1. Tap Kind::Input -> focus -> IME show transition
+    input.clear_frame_deltas();
+    input.pointer_x = 100.0;
+    input.pointer_y = 18.0;
+    input.pointer_down = true;
+    input.pointer_just_pressed = true;
+    build_scene(&mut frame, &search.text, false, scroll_y);
+    frame.layout(&mut atlas);
+    frame.hit_test(&mut input, &mut hits);
+    assert_eq!(input.focused_id, 10);
+    assert_eq!(ime.sync_ime_visibility(input.focused_id != 0), Some(true));
+
+    // 2. Stay focused -> no-op
+    assert_eq!(ime.sync_ime_visibility(input.focused_id != 0), None);
+
+    // 3. Tap outside -> blur -> IME hide transition
+    input.clear_frame_deltas();
+    input.pointer_x = 100.0;
+    input.pointer_y = 120.0;
+    input.pointer_down = true;
+    input.pointer_just_pressed = true;
+    build_scene(&mut frame, &search.text, true, scroll_y);
+    frame.layout(&mut atlas);
+    hits.clear();
+    frame.hit_test(&mut input, &mut hits);
+    assert_eq!(input.focused_id, 0);
+    assert_eq!(ime.sync_ime_visibility(input.focused_id != 0), Some(false));
+
+    // 4. Tap Kind::Input again, then Escape -> hide transition
+    input.clear_frame_deltas();
+    input.pointer_x = 100.0;
+    input.pointer_y = 18.0;
+    input.pointer_down = true;
+    input.pointer_just_pressed = true;
+    build_scene(&mut frame, &search.text, false, scroll_y);
+    frame.layout(&mut atlas);
+    hits.clear();
+    frame.hit_test(&mut input, &mut hits);
+    assert_eq!(input.focused_id, 10);
+    assert_eq!(ime.sync_ime_visibility(input.focused_id != 0), Some(true));
+
+    let res = search.apply_input(
+        "q",
+        &[KeyEvent {
+            scancode: 1,
+            keysym: XKB_KEY_ESCAPE,
+            pressed: true,
+            modifiers: 0,
+        }],
+    );
+    assert!(res.escaped);
+    if res.escaped {
+        input.focused_id = 0;
+    }
+    assert_eq!(ime.sync_ime_visibility(input.focused_id != 0), Some(false));
+    assert_eq!(ime.transition_count(), 4);
+}

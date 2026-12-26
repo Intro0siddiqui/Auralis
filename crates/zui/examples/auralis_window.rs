@@ -92,6 +92,7 @@ struct AuralisShellApp {
     input: UiInputState,
     hits: Vec<zui::runtime::RawHitEvent>,
     events_dispatched: usize,
+    ime: zui::window::ImeVisibilityTracker,
 }
 
 impl AuralisShellApp {
@@ -147,6 +148,7 @@ impl AuralisShellApp {
             input: UiInputState::default(),
             hits: Vec::new(),
             events_dispatched: 0,
+            ime: zui::window::ImeVisibilityTracker::new(),
         }
     }
 
@@ -223,7 +225,7 @@ impl AuralisShellApp {
             if res.changed {
                 self.scroll_y = 0.0;
             }
-            if res.escaped {
+            if res.escaped || res.submitted {
                 self.search_focused = false;
                 self.input.focused_id = 0;
             }
@@ -360,6 +362,7 @@ impl AuralisShellApp {
             }
         }
 
+        let _ = self.ime.sync_ime_visibility(self.search_focused);
         visible_count
     }
 }
@@ -416,6 +419,7 @@ fn main() {
     frame.begin_frame(cfg.width as f32, cfg.height as f32, 1.0);
     let _ = app.step_frame(&mut frame, &mut atlas, &queue.drain_events());
     assert!(app.search_focused);
+    assert!(app.ime.is_visible());
 
     queue.push(WindowEvent::TextInput("Piano".into()));
     frame.begin_frame(cfg.width as f32, cfg.height as f32, 1.0);

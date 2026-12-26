@@ -47,6 +47,7 @@ class MainActivity : TauriActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentActivityRef = WeakReference(this)
+        PoTokenHarvesterBridge.init(this)
         WebView.setWebContentsDebuggingEnabled(true)
 
         // Ensure playback notification channel exists early on app startup
@@ -151,6 +152,7 @@ class MainActivity : TauriActivity() {
     override fun onResume() {
         super.onResume()
         currentActivityRef = WeakReference(this)
+        PoTokenHarvesterBridge.init(this)
         if (pendingPermissionRequest) {
             pendingPermissionRequest = false
             checkAndRequestPermissions()
@@ -168,6 +170,7 @@ class MainActivity : TauriActivity() {
     }
 
     override fun onDestroy() {
+        PoTokenHarvesterBridge.clear(this)
         if (currentActivityRef?.get() === this) {
             currentActivityRef = null
         }
