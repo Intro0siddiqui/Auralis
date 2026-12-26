@@ -5,6 +5,8 @@
 
 pub mod atlas;
 pub mod codegen;
+#[cfg(feature = "ttf-fonts")]
+pub mod fontdue_rasterizer;
 pub mod renderer;
 pub mod runtime;
 pub mod window;

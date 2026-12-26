@@ -7,6 +7,10 @@ description = "Minimal static AOT UI DSL compiler and flat-arena runtime targeti
 [features]
 default = []
 link-zgraphics = []
+ttf-fonts = ["dep:fontdue"]
+
+[dependencies]
+fontdue = { version = "0.9", optional = true }
 
 [lib]
 name = "zui"

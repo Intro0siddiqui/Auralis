@@ -683,3 +683,67 @@ fn codegen_compiles_auralis_shell_zui() {
         assert!(generated.contains(ev), "missing generated event: {ev}");
     }
 }
+
+#[test]
+fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
+    use zui::atlas::{FontAtlas, GlyphRasterizer, RasterizedGlyph};
+
+    struct GrayscaleTestRasterizer;
+
+    impl GlyphRasterizer for GrayscaleTestRasterizer {
+        fn rasterize(&mut self, _ch: char, _font_size: f32) -> RasterizedGlyph {
+            // 4x4 gradient containing subpixel/fractional R8 coverage values
+            // across the full 0..=255 range (not just binary 0 or 255).
+            let bitmap = vec![
+                0, 32, 96, 128,
+                16, 64, 160, 192,
+                48, 112, 208, 224,
+                80, 144, 240, 255,
+            ];
+            RasterizedGlyph {
+                width: 4,
+                height: 4,
+                bearing_x: 1.0,
+                bearing_y: 4.0,
+                advance: 6.0,
+                bitmap,
+            }
+        }
+
+        fn line_metrics(&self, font_size: f32) -> (f32, f32) {
+            (font_size * 0.8, font_size * 1.25)
+        }
+    }
+
+    let expected: [u8; 16] = [
+        0, 32, 96, 128,
+        16, 64, 160, 192,
+        48, 112, 208, 224,
+        80, 144, 240, 255,
+    ];
+
+    let mut atlas = FontAtlas::with_rasterizer(32, 32, Box::new(GrayscaleTestRasterizer));
+    let entry = atlas.glyph_or_insert('A', 16.0);
+    assert!(!atlas.overflowed());
+    assert_eq!(entry.width, 4.0);
+    assert_eq!(entry.height, 4.0);
+    assert_eq!(entry.bearing_x, 1.0);
+    assert_eq!(entry.bearing_y, 4.0);
+    assert_eq!(entry.advance, 6.0);
+
+    // Atlas is 1 bpp (R8): total byte length == width * height.
+    assert_eq!(atlas.pixels().len(), (atlas.width() * atlas.height()) as usize);
+
+    let dst_x = (entry.u0 * atlas.width() as f32).round() as usize;
+    let dst_y = (entry.v0 * atlas.height() as f32).round() as usize;
+    let stride = atlas.width() as usize;
+
+    let mut unpacked = Vec::with_capacity(16);
+    for row in 0..4 {
+        for col in 0..4 {
+            unpacked.push(atlas.pixels()[(dst_y + row) * stride + dst_x + col]);
+        }
+    }
+    assert_eq!(unpacked.as_slice(), &expected);
+    assert!(unpacked.iter().any(|&v| v > 0 && v < 255));
+}
