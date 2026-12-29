@@ -465,7 +465,10 @@ mod tests {
         assert!(!cache.invalidate("WEB:k1").expect("second invalidate k1"));
 
         assert!(cache.get_valid_at("WEB:k1", t0 + 10).expect("q1").is_none());
-        assert!(cache.get_valid_at("MWEB:k2", t0 + 10).expect("q2").is_some());
+        assert!(cache
+            .get_valid_at("MWEB:k2", t0 + 10)
+            .expect("q2")
+            .is_some());
     }
 
     #[test]
@@ -474,7 +477,14 @@ mod tests {
         let t0 = 1_700_000_000;
 
         cache
-            .upsert_at("WEB:shared", "tok_v1", "vis_v1", "WEB", t0, Some(MIN_TTL_SECS))
+            .upsert_at(
+                "WEB:shared",
+                "tok_v1",
+                "vis_v1",
+                "WEB",
+                t0,
+                Some(MIN_TTL_SECS),
+            )
             .expect("first upsert");
         let updated = cache
             .upsert_at(
@@ -509,7 +519,14 @@ mod tests {
             .upsert_at("WEB:old1", "tok1", "vis1", "WEB", t0, Some(MIN_TTL_SECS))
             .expect("upsert old1");
         cache
-            .upsert_at("WEB:old2", "tok2", "vis2", "WEB", t0, Some(DEFAULT_TTL_SECS))
+            .upsert_at(
+                "WEB:old2",
+                "tok2",
+                "vis2",
+                "WEB",
+                t0,
+                Some(DEFAULT_TTL_SECS),
+            )
             .expect("upsert old2");
         cache
             .upsert_at(

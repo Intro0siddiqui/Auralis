@@ -137,6 +137,17 @@ view auralis_shell(app: &ShellView) {
                     text(size: 12, color: #737d8c) {app.track_count_label};
                     if app.active_playlist >= 101 {
                         row(
+                            id: "rename_playlist_btn",
+                            w: 82px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: RenameActivePlaylist
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Rename"};
+                        }
+                        row(
                             id: "add_to_playlist_btn",
                             w: 104px,
                             h: 28px,
@@ -157,6 +168,30 @@ view auralis_shell(app: &ShellView) {
                             on_click: DeleteActivePlaylist
                         ) {
                             text(size: 12, color: #fb7185) {"Delete"};
+                        }
+                    }
+                    if app.active_playlist == 0 && app.active_nav == 2 {
+                        row(
+                            id: "youtube_search_btn",
+                            w: 122px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #6ee7ff,
+                            on_click: SearchYouTube
+                        ) {
+                            text(size: 12, color: #020406) {"Search YouTube"};
+                        }
+                        row(
+                            id: "harvest_po_token_btn",
+                            w: 132px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: HarvestPoToken
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Harvest PO Token"};
                         }
                     }
                     if app.active_playlist == 0 && app.active_nav == 3 {
@@ -195,8 +230,30 @@ view auralis_shell(app: &ShellView) {
                         ) {
                             text(size: 12, color: #b4bfcc) {"Refresh"};
                         }
+                        row(
+                            id: "downloads_harvest_po_token_btn",
+                            w: 132px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: HarvestPoToken
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Harvest PO Token"};
+                        }
                     }
                     if app.active_playlist == 0 && app.active_nav == 5 {
+                        row(
+                            id: "add_scan_path_btn",
+                            w: 116px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: AddScanPath
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Add Scan Path"};
+                        }
                         row(
                             id: "save_settings_btn",
                             w: 108px,
@@ -220,6 +277,28 @@ view auralis_shell(app: &ShellView) {
                             on_click: StartPairing
                         ) {
                             text(size: 12, color: #020406) {"Start Pairing"};
+                        }
+                        row(
+                            id: "complete_pairing_btn",
+                            w: 108px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: CompletePairing
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Complete PIN"};
+                        }
+                        row(
+                            id: "connect_peer_btn",
+                            w: 106px,
+                            h: 28px,
+                            pad: (6px, 10px),
+                            radius: 8px,
+                            bg: #121924,
+                            on_click: ConnectPeer
+                        ) {
+                            text(size: 12, color: #6ee7ff) {"Connect Peer"};
                         }
                         row(
                             id: "refresh_sync_btn",
@@ -348,6 +427,19 @@ view auralis_shell(app: &ShellView) {
                             text(size: 13, color: #6ee7ff) {if app.settings_auto_import { "Enabled" } else { "Disabled" }};
                         }
                         row(
+                            id: "setting_system_downloads_row",
+                            h: 48px,
+                            gap: 12px,
+                            pad: (12px, 16px),
+                            radius: 10px,
+                            bg: #0b1017,
+                            border: 1px #1e293b,
+                            on_click: ToggleSystemDownloads
+                        ) {
+                            text(size: 14, color: #f8fafc) {"Save to System Downloads"};
+                            text(size: 13, color: #6ee7ff) {if app.settings_system_downloads { "Enabled" } else { "Disabled" }};
+                        }
+                        row(
                             id: "setting_scan_paths_row",
                             h: 52px,
                             gap: 12px,
@@ -378,6 +470,7 @@ view auralis_shell(app: &ShellView) {
                         ) {
                             text(size: 14, color: #f8fafc) {"Iroh P2P Sync"};
                             text(size: 12, color: #b4bfcc) {app.sync_status_label};
+                            text(size: 11, color: #737d8c) {"Enter a pairing PIN in the top bar and click Complete PIN, or paste a ticket/peer address and click Connect Peer."};
                             if !app.pairing_code.is_empty() {
                                 text(size: 15, color: #6ee7ff) {app.pairing_code};
                                 text(size: 11, color: #737d8c) {app.pairing_ticket};
@@ -436,8 +529,54 @@ view auralis_shell(app: &ShellView) {
                     }
                 }
 
+                // Panel 3.5: Minimal Native YouTube Search Results (active_nav == 2)
+                if app.show_youtube_panel {
+                    col(id: "youtube_panel", grow: 1, gap: 8px) {
+                        if app.youtube_searching {
+                            row(
+                                id: "youtube_searching_row",
+                                h: 40px,
+                                pad: (10px, 14px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                text(size: 13, color: #6ee7ff) {"Searching YouTube..."};
+                            }
+                        }
+                        for yt in app.youtube_results {
+                            row(
+                                id: {yt.id},
+                                h: 56px,
+                                gap: 12px,
+                                pad: (8px, 14px),
+                                radius: 10px,
+                                bg: #0b1017,
+                                border: 1px #1e293b
+                            ) {
+                                col(grow: 1, gap: 2px) {
+                                    text(size: 14, color: #f8fafc) {&yt.title};
+                                    text(size: 12, color: #b4bfcc) {&yt.channel};
+                                }
+                                text(size: 12, color: #6ee7ff) {&yt.duration};
+                                row(
+                                    id: {yt.download_btn_id},
+                                    w: 88px,
+                                    h: 28px,
+                                    pad: (6px, 10px),
+                                    radius: 8px,
+                                    bg: #121924,
+                                    on_click: DownloadYouTubeResult(yt.id)
+                                ) {
+                                    text(size: 12, color: #6ee7ff) {"Download"};
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Panel 4: Virtualized Scrollable Track List (Home, Search, Library, or Playlist)
-                if app.active_playlist >= 101 || (app.active_nav != 4 && app.active_nav != 5 && app.active_nav != 6) {
+                if (app.active_playlist >= 101 || (app.active_nav != 4 && app.active_nav != 5 && app.active_nav != 6)) && !app.show_youtube_panel {
                     scroll(
                         id: "track_list_scroll",
                         grow: 1,
@@ -468,6 +607,45 @@ view auralis_shell(app: &ShellView) {
                                 }
                                 text(size: 12, color: #737d8c) {&track.album};
                                 text(size: 12, color: #737d8c) {&track.duration};
+                                if track.in_playlist {
+                                    if track.can_move_up {
+                                        row(
+                                            id: "playlist_move_up_btn",
+                                            w: 32px,
+                                            h: 28px,
+                                            pad: (6px, 7px),
+                                            radius: 8px,
+                                            bg: #121924,
+                                            on_click: MovePlaylistTrackUp(track.id)
+                                        ) {
+                                            text(size: 12, color: #b4bfcc) {"Up"};
+                                        }
+                                    }
+                                    if track.can_move_down {
+                                        row(
+                                            id: "playlist_move_down_btn",
+                                            w: 32px,
+                                            h: 28px,
+                                            pad: (6px, 7px),
+                                            radius: 8px,
+                                            bg: #121924,
+                                            on_click: MovePlaylistTrackDown(track.id)
+                                        ) {
+                                            text(size: 12, color: #b4bfcc) {"Dn"};
+                                        }
+                                    }
+                                    row(
+                                        id: "playlist_remove_btn",
+                                        w: 32px,
+                                        h: 28px,
+                                        pad: (6px, 7px),
+                                        radius: 8px,
+                                        bg: #121924,
+                                        on_click: RemoveFromPlaylist(track.id)
+                                    ) {
+                                        text(size: 12, color: #fb7185) {"x"};
+                                    }
+                                }
                             }
                         }
                         if app.bottom_spacer_h > 0.0 {

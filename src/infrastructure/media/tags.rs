@@ -253,7 +253,10 @@ mod tests {
 
         let tagged = lofty::probe::Probe::open(&path).unwrap().read().unwrap();
         let tag = tagged.primary_tag().or_else(|| tagged.first_tag()).unwrap();
-        assert!(!tag.pictures().is_empty(), "Tag must contain embedded picture");
+        assert!(
+            !tag.pictures().is_empty(),
+            "Tag must contain embedded picture"
+        );
         assert_eq!(tag.pictures()[0].data(), mock_jpeg);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -86,8 +86,7 @@ pub async fn download_audio(
     let stream = if qjs_resolver::is_youtube_page_url(&request.url) {
         info!(url = %request.url, "Resolving YouTube page URL headlessly via QuickJS-ng");
         let mut opts = serde_json::json!({ "container": request.ext.as_deref().unwrap_or("auto") });
-        let resolved =
-            resolve_youtube_track_with_po_token(&app, &request.url, &mut opts).await?;
+        let resolved = resolve_youtube_track_with_po_token(&app, &request.url, &mut opts).await?;
         if !resolved.stream_url.starts_with("https://") {
             return Err("Resolved stream URL is not HTTPS".to_string());
         }
@@ -515,10 +514,7 @@ async fn attach_po_token_if_available(
     let Some(video_id) = qjs_resolver::extract_youtube_video_id(url) else {
         return;
     };
-    let client_name = opts
-        .get("client")
-        .and_then(|v| v.as_str())
-        .unwrap_or("WEB");
+    let client_name = opts.get("client").and_then(|v| v.as_str()).unwrap_or("WEB");
     let cache_key = PoTokenCache::build_cache_key(client_name, "global");
 
     match harvester

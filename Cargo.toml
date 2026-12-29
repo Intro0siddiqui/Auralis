@@ -28,12 +28,18 @@ name = "auralis"
 path = "src/main.rs"
 
 [features]
-default = ["native-ui"]
+# `desktop-webview` is on by default: its `wry`/`gtk` dependencies are declared
+# only under `[target.'cfg(target_os = "linux")'.dependencies]`, so non-Linux
+# targets (including Android) ignore the feature and use the placeholder host.
+default = ["native-ui", "desktop-webview"]
 native-ui = ["dep:aur-ui"]
 link-zgraphics = ["native-ui", "aur-ui/link-zgraphics"]
 ttf-fonts = ["native-ui", "aur-ui/ttf-fonts"]
 tauri-ui = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build"]
 quickjs-resolver = []
+# Standalone offscreen GTK/WebKitGTK hidden WebView for desktop PO-token
+# harvesting (no Tauri runtime). Linux-only; harmless no-op feature elsewhere.
+desktop-webview = ["dep:wry", "dep:gtk"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
@@ -114,6 +120,12 @@ rusty-opus = "0.9"
 # 32-bit platforms (e.g. armv7 / i686): use opus-decoder pure-Rust codec without 64-bit intrinsics
 [target.'cfg(target_pointer_width = "32")'.dependencies]
 opus-decoder = "0.1"
+
+# Linux desktop: standalone hidden WebView host for PO-token harvesting,
+# enabled only by the optional `desktop-webview` feature.
+[target.'cfg(target_os = "linux")'.dependencies]
+wry = { version = "0.55", default-features = false, features = ["os-webview"], optional = true }
+gtk = { version = "0.18", optional = true }
 
 # Android: initialize the ndk-context global used by cpal/oboe's audio
 # backend. Tauri v2 does not set it up, so we export JNI_OnLoad ourselves.

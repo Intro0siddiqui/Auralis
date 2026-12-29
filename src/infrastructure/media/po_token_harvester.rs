@@ -38,7 +38,7 @@ pub const DEFAULT_HARVEST_TIMEOUT: Duration = Duration::from_secs(18);
 /// `serviceIntegrityDimensions.poToken`, reads `window.ytcfg.get('VISITOR_DATA')`,
 /// and reports them back to Rust via the `record_harvested_po_token` command.
 pub const PO_HARVEST_HOOK_SCRIPT: &str = r#"
-    (() => {
+    (async () => {
         let reported = false;
         function notify(poToken, visitorData, vid) {
             if (reported || !poToken) return;
@@ -65,32 +65,67 @@ pub const PO_HARVEST_HOOK_SCRIPT: &str = r#"
             } catch (_) {}
         }
 
+        function parseBody(text) {
+            if (!text || reported) return;
+            try {
+                const parsed = JSON.parse(text);
+                const pot = parsed && parsed.serviceIntegrityDimensions ? parsed.serviceIntegrityDimensions.poToken : null;
+                const vd = parsed && parsed.context && parsed.context.client ? parsed.context.client.visitorData : null;
+                if (pot) notify(pot, vd, parsed.videoId);
+            } catch (_) {}
+        }
+
+        async function handleBody(body) {
+            if (!body || reported) return;
+            try {
+                if (typeof body === 'string') {
+                    parseBody(body);
+                    return;
+                }
+                if (body instanceof ArrayBuffer) {
+                    parseBody(new TextDecoder().decode(body));
+                    return;
+                }
+                if (typeof Uint8Array !== 'undefined' && body instanceof Uint8Array) {
+                    parseBody(new TextDecoder().decode(body));
+                    return;
+                }
+                if (typeof Blob !== 'undefined' && body instanceof Blob) {
+                    const text = await body.text();
+                    parseBody(text);
+                    return;
+                }
+                if (typeof URLSearchParams !== 'undefined' && typeof body.toString === 'function') {
+                    const text = body.toString();
+                    if (text && text !== '[object Blob]') parseBody(text);
+                }
+            } catch (_) {}
+        }
+
         const _origFetch = window.fetch;
         if (typeof _origFetch === 'function') {
-            window.fetch = async function(...args) {
-                const [, cfg] = args;
-                if (cfg && typeof cfg.body === 'string') {
-                    try {
-                        const parsed = JSON.parse(cfg.body);
-                        const pot = parsed?.serviceIntegrityDimensions?.poToken;
-                        const vd = parsed?.context?.client?.visitorData || null;
-                        if (pot) notify(pot, vd, parsed?.videoId);
-                    } catch (_) {}
+            const _hookFetch = function(...args) {
+                const [first, cfg] = args;
+                // Parse the request synchronously when it is passed directly as a body.
+                if (cfg && typeof cfg.body === 'string') parseBody(cfg.body);
+                if (typeof first !== 'string' && first && typeof first === 'object') {
+                    if (typeof first.clone === 'function' && cfg === undefined) {
+                        first.clone().text().then((text) => parseBody(text)).catch(() => {});
+                    } else if (!(first instanceof Blob) && !(first instanceof URLSearchParams)) {
+                        handleBody(first);
+                    }
+                } else if (typeof first === 'string' && cfg && typeof cfg.body === 'string') {
+                    parseBody(cfg.body);
                 }
                 return _origFetch.apply(this, args);
             };
+            window.fetch = _hookFetch;
+            window.fetch.__auralis_hook_original = _origFetch;
         }
 
         const _origSend = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.send = function(body) {
-            if (typeof body === 'string') {
-                try {
-                    const parsed = JSON.parse(body);
-                    const pot = parsed?.serviceIntegrityDimensions?.poToken;
-                    const vd = parsed?.context?.client?.visitorData || null;
-                    if (pot) notify(pot, vd, parsed?.videoId);
-                } catch (_) {}
-            }
+            handleBody(body);
             return _origSend.call(this, body);
         };
     })();

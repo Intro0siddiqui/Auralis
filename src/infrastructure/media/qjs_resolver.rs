@@ -431,8 +431,8 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
     }
 
     async fn do_fetch(client: &Client, req: BridgeFetchReq) -> Result<BridgeFetchResp, String> {
-        let parsed = reqwest::Url::parse(&req.url)
-            .map_err(|e| format!("Invalid URL '{}': {e}", req.url))?;
+        let parsed =
+            reqwest::Url::parse(&req.url).map_err(|e| format!("Invalid URL '{}': {e}", req.url))?;
         if parsed.scheme() != "https" {
             return Err(format!(
                 "Only HTTPS URLs are permitted (got '{}')",
@@ -444,7 +444,9 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
             return Err("URL has no host".to_string());
         }
         if !host_is_allowed_egress(host) {
-            return Err(format!("Host '{host}' is not on the native fetch allowlist"));
+            return Err(format!(
+                "Host '{host}' is not on the native fetch allowlist"
+            ));
         }
         ensure_not_private_ip_host(host)?;
 
@@ -588,11 +590,15 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
     .await
     .map_err(|e| format!("QuickJS resolver task panicked: {e}"))?;
 
-    let raw = result_str.ok_or_else(|| format!("QuickJS resolver exited with code {rc} and no output"))?;
-    let envelope: serde_json::Value =
-        serde_json::from_str(&raw).map_err(|e| format!("QuickJS resolver error (rc={rc}): {raw} ({e})"))?;
+    let raw = result_str
+        .ok_or_else(|| format!("QuickJS resolver exited with code {rc} and no output"))?;
+    let envelope: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("QuickJS resolver error (rc={rc}): {raw} ({e})"))?;
     if envelope.get("ok").and_then(|v| v.as_bool()) == Some(true) {
-        Ok(envelope.get("value").cloned().unwrap_or(serde_json::Value::Null))
+        Ok(envelope
+            .get("value")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null))
     } else {
         match envelope.get("error") {
             Some(serde_json::Value::Object(map)) => {
@@ -680,10 +686,16 @@ mod tests {
 
     #[test]
     fn youtube_page_url_detection_excludes_googlevideo_streams() {
-        assert!(is_youtube_page_url("https://www.youtube.com/watch?v=jNQXAC9IVRw"));
-        assert!(is_youtube_page_url("https://music.youtube.com/watch?v=jNQXAC9IVRw"));
+        assert!(is_youtube_page_url(
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+        ));
+        assert!(is_youtube_page_url(
+            "https://music.youtube.com/watch?v=jNQXAC9IVRw"
+        ));
         assert!(is_youtube_page_url("https://youtu.be/jNQXAC9IVRw"));
-        assert!(!is_youtube_page_url("https://rr2---sn-2op5q5-5f.googlevideo.com/videoplayback?itag=140"));
+        assert!(!is_youtube_page_url(
+            "https://rr2---sn-2op5q5-5f.googlevideo.com/videoplayback?itag=140"
+        ));
         assert!(!is_youtube_page_url("https://example.com/audio.mp3"));
     }
 
@@ -694,7 +706,8 @@ mod tests {
             Some("jNQXAC9IVRw")
         );
         assert_eq!(
-            extract_youtube_video_id("https://music.youtube.com/watch?v=abc123&list=PL1").as_deref(),
+            extract_youtube_video_id("https://music.youtube.com/watch?v=abc123&list=PL1")
+                .as_deref(),
             Some("abc123")
         );
         assert_eq!(
@@ -717,7 +730,8 @@ mod tests {
         assert_eq!(opts["visitorData"], "vis_cached");
         assert_eq!(opts["visitor_data"], "vis_cached");
 
-        let mut explicit = serde_json::json!({ "poToken": "caller_tok", "visitorData": "caller_vis" });
+        let mut explicit =
+            serde_json::json!({ "poToken": "caller_tok", "visitorData": "caller_vis" });
         inject_po_token_opts(&mut explicit, "tok_cached", "vis_cached");
         assert_eq!(explicit["poToken"], "caller_tok");
         assert_eq!(explicit["visitorData"], "caller_vis");

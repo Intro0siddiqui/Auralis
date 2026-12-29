@@ -186,13 +186,48 @@ pub const fn ui_sdf_vertex_binding() -> VertexBinding {
 
 pub const fn ui_sdf_vertex_attributes() -> [VertexAttribute; 7] {
     [
-        VertexAttribute { location: 0, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 0 },
-        VertexAttribute { location: 1, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 8 },
-        VertexAttribute { location: 2, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 16 },
-        VertexAttribute { location: 3, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 24 },
-        VertexAttribute { location: 4, binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT, offset: 32 },
-        VertexAttribute { location: 5, binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT, offset: 48 },
-        VertexAttribute { location: 6, binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT, offset: 64 },
+        VertexAttribute {
+            location: 0,
+            binding: 0,
+            format: VK_FORMAT_R32G32_SFLOAT,
+            offset: 0,
+        },
+        VertexAttribute {
+            location: 1,
+            binding: 0,
+            format: VK_FORMAT_R32G32_SFLOAT,
+            offset: 8,
+        },
+        VertexAttribute {
+            location: 2,
+            binding: 0,
+            format: VK_FORMAT_R32G32_SFLOAT,
+            offset: 16,
+        },
+        VertexAttribute {
+            location: 3,
+            binding: 0,
+            format: VK_FORMAT_R32G32_SFLOAT,
+            offset: 24,
+        },
+        VertexAttribute {
+            location: 4,
+            binding: 0,
+            format: VK_FORMAT_R32G32B32A32_SFLOAT,
+            offset: 32,
+        },
+        VertexAttribute {
+            location: 5,
+            binding: 0,
+            format: VK_FORMAT_R32G32B32A32_SFLOAT,
+            offset: 48,
+        },
+        VertexAttribute {
+            location: 6,
+            binding: 0,
+            format: VK_FORMAT_R32G32B32A32_SFLOAT,
+            offset: 64,
+        },
     ]
 }
 
@@ -218,9 +253,18 @@ extern "C" {
 
     pub fn ZG_CreateBuffer(handle: ZgHandle, size: usize, buffer_type: BufferType) -> ZgBuffer;
     pub fn ZG_DestroyBuffer(handle: ZgHandle, buffer: ZgBuffer);
-    pub fn ZG_UploadBuffer(handle: ZgHandle, buffer: ZgBuffer, data: *const c_void, data_len: usize) -> bool;
+    pub fn ZG_UploadBuffer(
+        handle: ZgHandle,
+        buffer: ZgBuffer,
+        data: *const c_void,
+        data_len: usize,
+    ) -> bool;
 
-    pub fn ZG_CreateShaderModule(handle: ZgHandle, spirv: *const u8, spirv_len: usize) -> ZgShaderModule;
+    pub fn ZG_CreateShaderModule(
+        handle: ZgHandle,
+        spirv: *const u8,
+        spirv_len: usize,
+    ) -> ZgShaderModule;
     pub fn ZG_DestroyShaderModule(handle: ZgHandle, module: ZgShaderModule);
     pub fn ZG_CreatePipelineWithLayoutDesc(
         handle: ZgHandle,
@@ -244,7 +288,12 @@ extern "C" {
         wrap_s: u32,
         wrap_t: u32,
     ) -> bool;
-    pub fn ZG_UploadTexture(handle: ZgHandle, texture: ZgTexture, data: *const c_void, data_len: usize) -> bool;
+    pub fn ZG_UploadTexture(
+        handle: ZgHandle,
+        texture: ZgTexture,
+        data: *const c_void,
+        data_len: usize,
+    ) -> bool;
     pub fn ZG_UploadTextureRegion(
         surface: ZgHandle,
         texture: ZgTexture,

@@ -107,7 +107,10 @@ fn reverse_z_order_hit_testing_and_slider_drag() {
         kind: Kind::Stack,
         ..UiNode::default()
     });
-    let ev_back = f.push_event(EventSlot { tag: 1, arg_u64: 10 });
+    let ev_back = f.push_event(EventSlot {
+        tag: 1,
+        arg_u64: 10,
+    });
     let _back = f.push_node(UiNode {
         parent: root,
         id: 10,
@@ -118,7 +121,10 @@ fn reverse_z_order_hit_testing_and_slider_drag() {
         flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK,
         ..UiNode::default()
     });
-    let ev_front = f.push_event(EventSlot { tag: 2, arg_u64: 20 });
+    let ev_front = f.push_event(EventSlot {
+        tag: 2,
+        arg_u64: 20,
+    });
     let _front = f.push_node(UiNode {
         parent: root,
         id: 20,
@@ -147,11 +153,21 @@ fn reverse_z_order_hit_testing_and_slider_drag() {
     input.pointer_just_released = true;
     input.pointer_down = false;
     f.hit_test(&mut input, &mut hits);
-    assert_eq!(hits, vec![RawHitEvent::Click(EventSlot { tag: 2, arg_u64: 20 })]);
+    assert_eq!(
+        hits,
+        vec![RawHitEvent::Click(EventSlot {
+            tag: 2,
+            arg_u64: 20
+        })]
+    );
 
     // Slider drag clamping
     let mut f2 = UiFrame::new(200.0, 40.0, 1.0);
-    let sl_root = f2.push_node(UiNode { id: 1, kind: Kind::Row, ..UiNode::default() });
+    let sl_root = f2.push_node(UiNode {
+        id: 1,
+        kind: Kind::Row,
+        ..UiNode::default()
+    });
     let sl_ev = f2.push_event(EventSlot { tag: 5, arg_u64: 0 });
     let sl_idx = f2.push_slider(0.25);
     let _sl = f2.push_node(UiNode {
@@ -176,7 +192,13 @@ fn reverse_z_order_hit_testing_and_slider_drag() {
     };
     let mut shits = Vec::new();
     f2.hit_test(&mut sin, &mut shits);
-    assert_eq!(shits, vec![RawHitEvent::Slider { slot: EventSlot { tag: 5, arg_u64: 0 }, value: 0.75 }]);
+    assert_eq!(
+        shits,
+        vec![RawHitEvent::Slider {
+            slot: EventSlot { tag: 5, arg_u64: 0 },
+            value: 0.75
+        }]
+    );
 }
 
 #[test]
@@ -325,7 +347,11 @@ fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
 
     assert!(renderer.backend.commands.iter().any(|c| matches!(
         c,
-        RecordedCmd::UploadAtlas { width: 256, height: 256, byte_len: 65536 }
+        RecordedCmd::UploadAtlas {
+            width: 256,
+            height: 256,
+            byte_len: 65536
+        }
     )));
     assert!(renderer
         .backend
@@ -337,7 +363,10 @@ fn renderer_loop_tracks_dirty_atlas_and_records_commands() {
         .commands
         .iter()
         .any(|c| matches!(c, RecordedCmd::PushConstants(_))));
-    assert_eq!(renderer.backend.commands.last(), Some(&RecordedCmd::EndFrame));
+    assert_eq!(
+        renderer.backend.commands.last(),
+        Some(&RecordedCmd::EndFrame)
+    );
 
     // Frame 2: same glyphs -> no atlas re-upload
     build(&mut frame, "Track");
@@ -380,7 +409,10 @@ fn custom_glyph_rasterizer_plugs_into_atlas() {
     let g = atlas.glyph_or_insert('x', 8.0);
     assert_eq!(g.width, 8.0);
     assert_eq!(g.advance, 10.0);
-    assert!(atlas.pixels().chunks_exact(4).any(|px| px == [180, 180, 180, 180]));
+    assert!(atlas
+        .pixels()
+        .chunks_exact(4)
+        .any(|px| px == [180, 180, 180, 180]));
 }
 
 #[test]
@@ -411,7 +443,10 @@ fn scroll_container_offset_scissor_clipping_and_wheel_hit_test() {
     let mut f = UiFrame::new(300.0, 200.0, 1.0);
     let mut tm = CachedTextMeasurer::new();
 
-    let scroll_ev = f.push_event(EventSlot { tag: 7, arg_u64: 42 });
+    let scroll_ev = f.push_event(EventSlot {
+        tag: 7,
+        arg_u64: 42,
+    });
     let scroll = f.push_node(UiNode {
         id: 100,
         kind: Kind::Scroll,
@@ -463,7 +498,10 @@ fn scroll_container_offset_scissor_clipping_and_wheel_hit_test() {
 
     // Children clipped to Scroll's content box (x=5, y=10, w=190, h=80).
     let n0 = f.nodes[c0 as usize];
-    assert_eq!((n0.clip_x, n0.clip_y, n0.clip_w, n0.clip_h), (5.0, 10.0, 190.0, 80.0));
+    assert_eq!(
+        (n0.clip_x, n0.clip_y, n0.clip_w, n0.clip_h),
+        (5.0, 10.0, 190.0, 80.0)
+    );
 
     let out = f.emit_batches();
     // c0 (y=-30..30) and c1 (y=30..90) overlap clip y=10..90; c2 (y=90..150) is culled.
@@ -486,7 +524,10 @@ fn scroll_container_offset_scissor_clipping_and_wheel_hit_test() {
     assert_eq!(
         hits,
         vec![RawHitEvent::Scroll {
-            slot: EventSlot { tag: 7, arg_u64: 42 },
+            slot: EventSlot {
+                tag: 7,
+                arg_u64: 42
+            },
             delta_y: 25.0,
         }]
     );
@@ -561,8 +602,15 @@ fn text_input_focus_editing_utf8_and_caret_emission() {
     // Focus/blur hit-testing
     let mut f = UiFrame::new(300.0, 120.0, 1.0);
     let mut atlas = FontAtlas::new(256, 256);
-    let root = f.push_node(UiNode { id: 1, kind: Kind::Col, ..UiNode::default() });
-    let ev_focus = f.push_event(EventSlot { tag: 3, arg_u64: 55 });
+    let root = f.push_node(UiNode {
+        id: 1,
+        kind: Kind::Col,
+        ..UiNode::default()
+    });
+    let ev_focus = f.push_event(EventSlot {
+        tag: 3,
+        arg_u64: 55,
+    });
     let inp_payload = f.push_input(&state.text, &state.placeholder);
     f.push_node(UiNode {
         parent: root,
@@ -598,7 +646,13 @@ fn text_input_focus_editing_utf8_and_caret_emission() {
     let mut hits = Vec::new();
     f.hit_test(&mut fin, &mut hits);
     assert_eq!(fin.focused_id, 55);
-    assert_eq!(hits, vec![RawHitEvent::Focus(EventSlot { tag: 3, arg_u64: 55 })]);
+    assert_eq!(
+        hits,
+        vec![RawHitEvent::Focus(EventSlot {
+            tag: 3,
+            arg_u64: 55
+        })]
+    );
 
     // Caret quad emitted (2px wide MODE_ROUNDED_BOX) when FOCUSED is set
     let out = f.emit_batches_with_atlas(&mut atlas);
@@ -658,12 +712,14 @@ fn codegen_compiles_search_list_aui() {
     assert!(generated.contains("RawHitEvent::Scroll"));
 }
 
-
 #[test]
 fn codegen_compiles_auralis_shell_aui() {
     let src = include_str!("../examples/auralis_shell.aui");
-    let generated = compile_to_rust(src, "examples/auralis_shell.aui").expect("valid auralis_shell.aui");
-    assert!(generated.contains("pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) -> NodeIdx"));
+    let generated =
+        compile_to_rust(src, "examples/auralis_shell.aui").expect("valid auralis_shell.aui");
+    assert!(generated.contains(
+        "pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) -> NodeIdx"
+    ));
     for ev in [
         "SelectNav { id: u64 }",
         "SelectPlaylist { id: u64 }",
@@ -695,10 +751,7 @@ fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
             // 4x4 gradient containing subpixel/fractional R8 coverage values
             // across the full 0..=255 range (not just binary 0 or 255).
             let bitmap = vec![
-                0, 32, 96, 128,
-                16, 64, 160, 192,
-                48, 112, 208, 224,
-                80, 144, 240, 255,
+                0, 32, 96, 128, 16, 64, 160, 192, 48, 112, 208, 224, 80, 144, 240, 255,
             ];
             RasterizedGlyph {
                 width: 4,
@@ -716,10 +769,7 @@ fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
     }
 
     let expected: [u8; 16] = [
-        0, 32, 96, 128,
-        16, 64, 160, 192,
-        48, 112, 208, 224,
-        80, 144, 240, 255,
+        0, 32, 96, 128, 16, 64, 160, 192, 48, 112, 208, 224, 80, 144, 240, 255,
     ];
 
     let mut atlas = FontAtlas::with_rasterizer(32, 32, Box::new(GrayscaleTestRasterizer));
@@ -732,7 +782,10 @@ fn anti_aliased_r8_grayscale_glyph_packs_losslessly() {
     assert_eq!(entry.advance, 6.0);
 
     // Atlas is 1 bpp (R8): total byte length == width * height.
-    assert_eq!(atlas.pixels().len(), (atlas.width() * atlas.height()) as usize);
+    assert_eq!(
+        atlas.pixels().len(),
+        (atlas.width() * atlas.height()) as usize
+    );
 
     let dst_x = (entry.u0 * atlas.width() as f32).round() as usize;
     let dst_y = (entry.v0 * atlas.height() as f32).round() as usize;
@@ -823,7 +876,10 @@ fn android_touch_drag_scroll_and_ime_visibility_transitions() {
             ..UiNode::default()
         });
         let inp_payload = f.push_input(text, "Search...");
-        let inp_ev = f.push_event(EventSlot { tag: 1, arg_u64: 10 });
+        let inp_ev = f.push_event(EventSlot {
+            tag: 1,
+            arg_u64: 10,
+        });
         f.push_node(UiNode {
             parent: root,
             id: 10,

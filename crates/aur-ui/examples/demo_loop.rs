@@ -14,8 +14,16 @@ struct TrackView<'a> {
 }
 
 fn build_track_row(f: &mut UiFrame, track: &TrackView<'_>, is_playing: bool) {
-    let bg = if is_playing { 0x2428_3bffu32 } else { 0x0000_0000u32 };
-    let title_fg = if is_playing { 0x7aa2_f7ffu32 } else { 0xe6e6_ebffu32 };
+    let bg = if is_playing {
+        0x2428_3bffu32
+    } else {
+        0x0000_0000u32
+    };
+    let title_fg = if is_playing {
+        0x7aa2_f7ffu32
+    } else {
+        0xe6e6_ebffu32
+    };
 
     let row = f.push_node(UiNode {
         id: f.hash_id(0, track.id),

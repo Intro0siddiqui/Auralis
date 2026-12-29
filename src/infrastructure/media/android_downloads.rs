@@ -338,7 +338,9 @@ pub fn publish_to_downloads(src_path: &Path) -> Result<String, String> {
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_default();
                     if !sidecar_name.is_empty() {
-                        if let Ok(sidecar_pub) = publish_inner(&sidecar, &sidecar_name, "image/jpeg") {
+                        if let Ok(sidecar_pub) =
+                            publish_inner(&sidecar, &sidecar_name, "image/jpeg")
+                        {
                             info!(public = %sidecar_pub, "Published cover art sidecar to Download/Auralis via MediaStore");
                         }
                     }

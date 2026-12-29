@@ -98,16 +98,40 @@ struct AuralisShellApp {
 impl AuralisShellApp {
     fn new() -> Self {
         let nav_items = vec![
-            NavItem { id: 1, label: "Home".into() },
-            NavItem { id: 2, label: "Search".into() },
-            NavItem { id: 3, label: "Library".into() },
-            NavItem { id: 4, label: "Downloads".into() },
-            NavItem { id: 5, label: "Settings".into() },
+            NavItem {
+                id: 1,
+                label: "Home".into(),
+            },
+            NavItem {
+                id: 2,
+                label: "Search".into(),
+            },
+            NavItem {
+                id: 3,
+                label: "Library".into(),
+            },
+            NavItem {
+                id: 4,
+                label: "Downloads".into(),
+            },
+            NavItem {
+                id: 5,
+                label: "Settings".into(),
+            },
         ];
         let playlists = vec![
-            PlaylistItem { id: 101, name: "Late Night Piano".into() },
-            PlaylistItem { id: 102, name: "Lo-Fi Focus".into() },
-            PlaylistItem { id: 103, name: "Liked Songs".into() },
+            PlaylistItem {
+                id: 101,
+                name: "Late Night Piano".into(),
+            },
+            PlaylistItem {
+                id: 102,
+                name: "Lo-Fi Focus".into(),
+            },
+            PlaylistItem {
+                id: 103,
+                name: "Liked Songs".into(),
+            },
         ];
         let seed_titles = [
             ("Nuvole Bianche", "Ludovico Einaudi", "Una Mattina", 357),
@@ -245,7 +269,8 @@ impl AuralisShellApp {
         );
         let visible_count = range.len();
         let top_spacer_h = (range.start as f32) * TRACK_ROW_STRIDE;
-        let bottom_spacer_h = ((filtered.len().saturating_sub(range.end)) as f32) * TRACK_ROW_STRIDE;
+        let bottom_spacer_h =
+            ((filtered.len().saturating_sub(range.end)) as f32) * TRACK_ROW_STRIDE;
 
         let section_title = if !self.search.text.trim().is_empty() {
             "Search Results"
@@ -333,23 +358,36 @@ impl AuralisShellApp {
                     self.progress = 0.0;
                 }
                 UiEvent::ToggleLike => {
-                    if let Some(t) = self.catalog.iter_mut().find(|t| t.id == self.playing_track_id)
+                    if let Some(t) = self
+                        .catalog
+                        .iter_mut()
+                        .find(|t| t.id == self.playing_track_id)
                     {
                         t.liked = !t.liked;
                     }
                 }
                 UiEvent::ToggleShuffle => self.shuffle = !self.shuffle,
                 UiEvent::PrevTrack => {
-                    if let Some(idx) = self.catalog.iter().position(|t| t.id == self.playing_track_id)
+                    if let Some(idx) = self
+                        .catalog
+                        .iter()
+                        .position(|t| t.id == self.playing_track_id)
                     {
-                        let prev = if idx == 0 { self.catalog.len() - 1 } else { idx - 1 };
+                        let prev = if idx == 0 {
+                            self.catalog.len() - 1
+                        } else {
+                            idx - 1
+                        };
                         self.playing_track_id = self.catalog[prev].id;
                         self.progress = 0.0;
                     }
                 }
                 UiEvent::TogglePlayPause => self.is_playing = !self.is_playing,
                 UiEvent::NextTrack => {
-                    if let Some(idx) = self.catalog.iter().position(|t| t.id == self.playing_track_id)
+                    if let Some(idx) = self
+                        .catalog
+                        .iter()
+                        .position(|t| t.id == self.playing_track_id)
                     {
                         let next = (idx + 1) % self.catalog.len();
                         self.playing_track_id = self.catalog[next].id;
@@ -391,7 +429,10 @@ fn main() {
     frame.begin_frame(cfg.width as f32, cfg.height as f32, 1.0);
     let vis1 = app.step_frame(&mut frame, &mut atlas, &queue.drain_events());
     let s1 = renderer.render_frame(&frame, &mut atlas).expect("frame 1");
-    assert!(vis1 < 25, "expected virtualized window < 25 rows, got {vis1}");
+    assert!(
+        vis1 < 25,
+        "expected virtualized window < 25 rows, got {vis1}"
+    );
     assert!(s1.atlas_uploaded);
 
     // Frame 2: wheel scroll down 240px inside the track list
@@ -464,7 +505,8 @@ fn main() {
         title: "Auralis v2".into(),
         ..WindowConfig::default()
     };
-    let mut runner = ZgWindowRunner::open(cfg, &vert_spv, &frag_spv).expect("failed to open window");
+    let mut runner =
+        ZgWindowRunner::open(cfg, &vert_spv, &frag_spv).expect("failed to open window");
     let mut app = AuralisShellApp::new();
     let mut atlas = FontAtlas::new(512, 512);
 

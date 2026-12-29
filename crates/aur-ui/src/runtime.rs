@@ -186,11 +186,7 @@ impl TextMeasurer for CachedTextMeasurer {
             return sz;
         }
         self.misses += 1;
-        let max_chars = text
-            .lines()
-            .map(|l| l.chars().count())
-            .max()
-            .unwrap_or(0) as f32;
+        let max_chars = text.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
         let lines = text.lines().count().max(1) as f32;
         let sz = (
             max_chars * font_size * self.advance_ratio,
@@ -420,7 +416,11 @@ impl UiFrame {
         let mut h = 0xcbf2_9ce4_8422_2325u64 ^ parent_key;
         h = h.wrapping_mul(0x0000_0100_0000_01b3) ^ local_key;
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        if h == 0 { 1 } else { h }
+        if h == 0 {
+            1
+        } else {
+            h
+        }
     }
 
     pub fn push_text(&mut self, s: &str) -> u32 {
@@ -503,7 +503,11 @@ impl UiFrame {
     }
 
     pub fn apply_scroll_delta(&mut self, scroll_id: u64, delta_y: f32) {
-        let content_h = self.scroll_content_h.get(&scroll_id).copied().unwrap_or(0.0);
+        let content_h = self
+            .scroll_content_h
+            .get(&scroll_id)
+            .copied()
+            .unwrap_or(0.0);
         let view_h = self
             .nodes
             .iter()
@@ -705,7 +709,11 @@ impl UiFrame {
                             cn.flags & flags::FIXED_W != 0
                         };
                         let cross_len = if cross_fixed {
-                            if is_row { cn.h } else { cn.w }
+                            if is_row {
+                                cn.h
+                            } else {
+                                cn.w
+                            }
                         } else {
                             let cur = if is_row { cn.h } else { cn.w };
                             if cn.kind == Kind::Col || cn.kind == Kind::Row || cn.kind == Kind::Box
@@ -845,9 +853,7 @@ impl UiFrame {
                 }
             }
         } else if input.pointer_just_released {
-            if input.active_id != 0
-                && input.active_kind == 1
-                && input.hovered_id == input.active_id
+            if input.active_id != 0 && input.active_kind == 1 && input.hovered_id == input.active_id
             {
                 if let Some(cidx) = hit_click {
                     let eidx = self.nodes[cidx].event_idx as usize;
@@ -905,8 +911,16 @@ impl UiFrame {
 
             match n.kind {
                 Kind::Image => {
-                    let tex_id = self.images.get(n.payload_idx as usize).copied().unwrap_or(TEX_NONE);
-                    let extra = if n.flags & flags::OPAQUE_IMAGE != 0 { 1.0 } else { 0.0 };
+                    let tex_id = self
+                        .images
+                        .get(n.payload_idx as usize)
+                        .copied()
+                        .unwrap_or(TEX_NONE);
+                    let extra = if n.flags & flags::OPAQUE_IMAGE != 0 {
+                        1.0
+                    } else {
+                        0.0
+                    };
                     push_quad(
                         &mut out,
                         tex_id,
@@ -992,7 +1006,11 @@ impl UiFrame {
                         [r_phys, bw_phys, MODE_ROUNDED_BOX, 0.0],
                     );
                     // Active fill bar
-                    let val = self.sliders.get(n.payload_idx as usize).copied().unwrap_or(0.0);
+                    let val = self
+                        .sliders
+                        .get(n.payload_idx as usize)
+                        .copied()
+                        .unwrap_or(0.0);
                     let fill_w = (pw * val).round();
                     if fill_w > 0.0 {
                         push_quad(
@@ -1082,11 +1100,9 @@ impl UiFrame {
                                 }
                             }
                         } else {
-                            let est_w = (display_text.chars().count() as f32
-                                * n.font_size
-                                * 0.6
-                                * s)
-                                .min((pw - (n.pad[1] + n.pad[3]) * s).max(0.0));
+                            let est_w =
+                                (display_text.chars().count() as f32 * n.font_size * 0.6 * s)
+                                    .min((pw - (n.pad[1] + n.pad[3]) * s).max(0.0));
                             push_quad(
                                 &mut out,
                                 TEX_FONT_ATLAS,
@@ -1259,15 +1275,7 @@ fn snap_rect_phys(x: f32, y: f32, w: f32, h: f32, s: f32) -> (f32, f32, f32, f32
 }
 
 #[inline]
-fn scissor_from_logical(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    s: f32,
-    sw: f32,
-    sh: f32,
-) -> Scissor {
+fn scissor_from_logical(x: f32, y: f32, w: f32, h: f32, s: f32, sw: f32, sh: f32) -> Scissor {
     let x0 = (x * s).floor().clamp(0.0, sw) as i32;
     let y0 = (y * s).floor().clamp(0.0, sh) as i32;
     let x1 = ((x + w) * s).ceil().clamp(0.0, sw) as i32;

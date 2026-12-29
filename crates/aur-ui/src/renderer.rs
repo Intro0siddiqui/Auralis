@@ -51,7 +51,13 @@ pub trait RenderBackend {
     fn push_constants(&mut self, pc: &PushConstants);
     fn set_scissor(&mut self, scissor: Scissor);
     fn bind_texture(&mut self, tex_id: u32, binding: u32);
-    fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32);
+    fn draw(
+        &mut self,
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    );
     fn end_frame(&mut self) -> Result<(), RenderError>;
 }
 
@@ -140,14 +146,32 @@ impl<B: RenderBackend> ZGraphicsRenderer<B> {
 /// Recorded command emitted to [`MockBackend`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecordedCmd {
-    UploadAtlas { width: u32, height: u32, byte_len: usize },
-    UploadVertices { count: usize },
-    BeginFrame { clear_rgba: [f32; 4], viewport_w: f32, viewport_h: f32 },
+    UploadAtlas {
+        width: u32,
+        height: u32,
+        byte_len: usize,
+    },
+    UploadVertices {
+        count: usize,
+    },
+    BeginFrame {
+        clear_rgba: [f32; 4],
+        viewport_w: f32,
+        viewport_h: f32,
+    },
     BindPipeline,
     PushConstants(PushConstants),
     SetScissor(Scissor),
-    BindTexture { tex_id: u32, binding: u32 },
-    Draw { vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32 },
+    BindTexture {
+        tex_id: u32,
+        binding: u32,
+    },
+    Draw {
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    },
     EndFrame,
 }
 
@@ -188,8 +212,9 @@ impl RenderBackend for MockBackend {
         self.vertex_uploads += 1;
         self.last_vertices.clear();
         self.last_vertices.extend_from_slice(vertices);
-        self.commands
-            .push(RecordedCmd::UploadVertices { count: vertices.len() });
+        self.commands.push(RecordedCmd::UploadVertices {
+            count: vertices.len(),
+        });
         Ok(())
     }
 
@@ -329,8 +354,8 @@ impl RenderBackend for ZGraphicsBackend {
     fn upload_atlas(&mut self, width: u32, height: u32, r8: &[u8]) -> Result<(), RenderError> {
         use crate::runtime::TEX_FONT_ATLAS;
         use crate::zgraphics_abi::{
-            TextureDesc, TextureFormat, ZG_CreateTexture, ZG_DestroyTexture, ZG_FILTER_LINEAR,
-            ZG_SetTextureParams, ZG_UploadTexture, ZG_WRAP_CLAMP_TO_EDGE,
+            TextureDesc, TextureFormat, ZG_CreateTexture, ZG_DestroyTexture, ZG_SetTextureParams,
+            ZG_UploadTexture, ZG_FILTER_LINEAR, ZG_WRAP_CLAMP_TO_EDGE,
         };
         use std::ffi::c_void;
 
@@ -413,7 +438,13 @@ impl RenderBackend for ZGraphicsBackend {
         }
         self.active_cmd = cmd;
         unsafe {
-            ZG_CmdClearColor(cmd, clear_rgba[0], clear_rgba[1], clear_rgba[2], clear_rgba[3]);
+            ZG_CmdClearColor(
+                cmd,
+                clear_rgba[0],
+                clear_rgba[1],
+                clear_rgba[2],
+                clear_rgba[3],
+            );
             ZG_CmdSetViewport(cmd, 0.0, 0.0, viewport_w, viewport_h, 0.0, 1.0);
             ZG_CmdBindVertexBuffer(cmd, self.vertex_buffer, 0);
         }
@@ -428,7 +459,7 @@ impl RenderBackend for ZGraphicsBackend {
     }
 
     fn push_constants(&mut self, pc: &PushConstants) {
-        use crate::zgraphics_abi::{VK_SHADER_STAGE_VERTEX_AND_FRAGMENT, ZG_CmdPushConstants};
+        use crate::zgraphics_abi::{ZG_CmdPushConstants, VK_SHADER_STAGE_VERTEX_AND_FRAGMENT};
         use std::ffi::c_void;
         if !self.active_cmd.is_null() {
             unsafe {
@@ -447,7 +478,9 @@ impl RenderBackend for ZGraphicsBackend {
     fn set_scissor(&mut self, scissor: Scissor) {
         use crate::zgraphics_abi::ZG_CmdSetScissor;
         if !self.active_cmd.is_null() {
-            unsafe { ZG_CmdSetScissor(self.active_cmd, scissor.x, scissor.y, scissor.w, scissor.h) };
+            unsafe {
+                ZG_CmdSetScissor(self.active_cmd, scissor.x, scissor.y, scissor.w, scissor.h)
+            };
         }
     }
 

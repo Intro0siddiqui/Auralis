@@ -8,13 +8,19 @@ pub enum UiEvent {
     SelectPlaylist { id: u64 },
     FocusSearch,
     ClearSearch,
+    RenameActivePlaylist,
     AddPlayingToPlaylist,
     DeleteActivePlaylist,
+    SearchYouTube,
+    HarvestPoToken,
     ScanLibrary,
     StartDownload,
     RefreshDownloads,
+    AddScanPath,
     SaveSettings,
     StartPairing,
+    CompletePairing,
+    ConnectPeer,
     RefreshSync,
     ToggleDownloadPause { id: u64 },
     CancelDownload { id: u64 },
@@ -22,10 +28,15 @@ pub enum UiEvent {
     ToggleGapless,
     ToggleNormalize,
     ToggleAutoImport,
+    ToggleSystemDownloads,
     SyncDevice { id: u64 },
     UnpairDevice { id: u64 },
+    DownloadYouTubeResult { id: u64 },
     ScrollTracks { delta_y: f32 },
     PlayTrack { id: u64 },
+    MovePlaylistTrackUp { id: u64 },
+    MovePlaylistTrackDown { id: u64 },
+    RemoveFromPlaylist { id: u64 },
     ToggleLike,
     ToggleShuffle,
     PrevTrack,
@@ -43,673 +54,5114 @@ pub fn dispatch_ui_event(raw: RawHitEvent) -> UiEvent {
         RawHitEvent::Click(slot) if slot.tag == 2 => UiEvent::SelectPlaylist { id: slot.arg_u64 },
         RawHitEvent::Focus(slot) if slot.tag == 3 => UiEvent::FocusSearch,
         RawHitEvent::Click(slot) if slot.tag == 4 => UiEvent::ClearSearch,
-        RawHitEvent::Click(slot) if slot.tag == 5 => UiEvent::AddPlayingToPlaylist,
-        RawHitEvent::Click(slot) if slot.tag == 6 => UiEvent::DeleteActivePlaylist,
-        RawHitEvent::Click(slot) if slot.tag == 7 => UiEvent::ScanLibrary,
-        RawHitEvent::Click(slot) if slot.tag == 8 => UiEvent::StartDownload,
-        RawHitEvent::Click(slot) if slot.tag == 9 => UiEvent::RefreshDownloads,
-        RawHitEvent::Click(slot) if slot.tag == 10 => UiEvent::SaveSettings,
-        RawHitEvent::Click(slot) if slot.tag == 11 => UiEvent::StartPairing,
-        RawHitEvent::Click(slot) if slot.tag == 12 => UiEvent::RefreshSync,
-        RawHitEvent::Click(slot) if slot.tag == 13 => UiEvent::ToggleDownloadPause { id: slot.arg_u64 },
-        RawHitEvent::Click(slot) if slot.tag == 14 => UiEvent::CancelDownload { id: slot.arg_u64 },
-        RawHitEvent::Click(slot) if slot.tag == 15 => UiEvent::CycleTheme,
-        RawHitEvent::Click(slot) if slot.tag == 16 => UiEvent::ToggleGapless,
-        RawHitEvent::Click(slot) if slot.tag == 17 => UiEvent::ToggleNormalize,
-        RawHitEvent::Click(slot) if slot.tag == 18 => UiEvent::ToggleAutoImport,
-        RawHitEvent::Click(slot) if slot.tag == 19 => UiEvent::SyncDevice { id: slot.arg_u64 },
-        RawHitEvent::Click(slot) if slot.tag == 20 => UiEvent::UnpairDevice { id: slot.arg_u64 },
-        RawHitEvent::Scroll { slot, delta_y } if slot.tag == 21 => UiEvent::ScrollTracks { delta_y },
-        RawHitEvent::Click(slot) if slot.tag == 22 => UiEvent::PlayTrack { id: slot.arg_u64 },
-        RawHitEvent::Click(slot) if slot.tag == 23 => UiEvent::ToggleLike,
-        RawHitEvent::Click(slot) if slot.tag == 24 => UiEvent::ToggleShuffle,
-        RawHitEvent::Click(slot) if slot.tag == 25 => UiEvent::PrevTrack,
-        RawHitEvent::Click(slot) if slot.tag == 26 => UiEvent::TogglePlayPause,
-        RawHitEvent::Click(slot) if slot.tag == 27 => UiEvent::NextTrack,
-        RawHitEvent::Click(slot) if slot.tag == 28 => UiEvent::ToggleRepeat,
-        RawHitEvent::Slider { slot, value } if slot.tag == 29 => UiEvent::SeekTo { value },
-        RawHitEvent::Slider { slot, value } if slot.tag == 30 => UiEvent::SetVolume { value },
+        RawHitEvent::Click(slot) if slot.tag == 5 => UiEvent::RenameActivePlaylist,
+        RawHitEvent::Click(slot) if slot.tag == 6 => UiEvent::AddPlayingToPlaylist,
+        RawHitEvent::Click(slot) if slot.tag == 7 => UiEvent::DeleteActivePlaylist,
+        RawHitEvent::Click(slot) if slot.tag == 8 => UiEvent::SearchYouTube,
+        RawHitEvent::Click(slot) if slot.tag == 9 => UiEvent::HarvestPoToken,
+        RawHitEvent::Click(slot) if slot.tag == 10 => UiEvent::ScanLibrary,
+        RawHitEvent::Click(slot) if slot.tag == 11 => UiEvent::StartDownload,
+        RawHitEvent::Click(slot) if slot.tag == 12 => UiEvent::RefreshDownloads,
+        RawHitEvent::Click(slot) if slot.tag == 13 => UiEvent::AddScanPath,
+        RawHitEvent::Click(slot) if slot.tag == 14 => UiEvent::SaveSettings,
+        RawHitEvent::Click(slot) if slot.tag == 15 => UiEvent::StartPairing,
+        RawHitEvent::Click(slot) if slot.tag == 16 => UiEvent::CompletePairing,
+        RawHitEvent::Click(slot) if slot.tag == 17 => UiEvent::ConnectPeer,
+        RawHitEvent::Click(slot) if slot.tag == 18 => UiEvent::RefreshSync,
+        RawHitEvent::Click(slot) if slot.tag == 19 => {
+            UiEvent::ToggleDownloadPause { id: slot.arg_u64 }
+        }
+        RawHitEvent::Click(slot) if slot.tag == 20 => UiEvent::CancelDownload { id: slot.arg_u64 },
+        RawHitEvent::Click(slot) if slot.tag == 21 => UiEvent::CycleTheme,
+        RawHitEvent::Click(slot) if slot.tag == 22 => UiEvent::ToggleGapless,
+        RawHitEvent::Click(slot) if slot.tag == 23 => UiEvent::ToggleNormalize,
+        RawHitEvent::Click(slot) if slot.tag == 24 => UiEvent::ToggleAutoImport,
+        RawHitEvent::Click(slot) if slot.tag == 25 => UiEvent::ToggleSystemDownloads,
+        RawHitEvent::Click(slot) if slot.tag == 26 => UiEvent::SyncDevice { id: slot.arg_u64 },
+        RawHitEvent::Click(slot) if slot.tag == 27 => UiEvent::UnpairDevice { id: slot.arg_u64 },
+        RawHitEvent::Click(slot) if slot.tag == 28 => {
+            UiEvent::DownloadYouTubeResult { id: slot.arg_u64 }
+        }
+        RawHitEvent::Scroll { slot, delta_y } if slot.tag == 29 => {
+            UiEvent::ScrollTracks { delta_y }
+        }
+        RawHitEvent::Click(slot) if slot.tag == 30 => UiEvent::PlayTrack { id: slot.arg_u64 },
+        RawHitEvent::Click(slot) if slot.tag == 31 => {
+            UiEvent::MovePlaylistTrackUp { id: slot.arg_u64 }
+        }
+        RawHitEvent::Click(slot) if slot.tag == 32 => {
+            UiEvent::MovePlaylistTrackDown { id: slot.arg_u64 }
+        }
+        RawHitEvent::Click(slot) if slot.tag == 33 => {
+            UiEvent::RemoveFromPlaylist { id: slot.arg_u64 }
+        }
+        RawHitEvent::Click(slot) if slot.tag == 34 => UiEvent::ToggleLike,
+        RawHitEvent::Click(slot) if slot.tag == 35 => UiEvent::ToggleShuffle,
+        RawHitEvent::Click(slot) if slot.tag == 36 => UiEvent::PrevTrack,
+        RawHitEvent::Click(slot) if slot.tag == 37 => UiEvent::TogglePlayPause,
+        RawHitEvent::Click(slot) if slot.tag == 38 => UiEvent::NextTrack,
+        RawHitEvent::Click(slot) if slot.tag == 39 => UiEvent::ToggleRepeat,
+        RawHitEvent::Slider { slot, value } if slot.tag == 40 => UiEvent::SeekTo { value },
+        RawHitEvent::Slider { slot, value } if slot.tag == 41 => UiEvent::SetVolume { value },
         _ => unreachable!("invalid UiEvent tag"),
     }
 }
 
 pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) -> NodeIdx {
     let mut _last_root: NodeIdx = NO_NODE;
-    let _parent_key: u64 = if parent == NO_NODE { 1 } else { f.nodes[parent as usize].id };
+    let _parent_key: u64 = if parent == NO_NODE {
+        1
+    } else {
+        f.nodes[parent as usize].id
+    };
     // aur-ui:src/native_app/ui/auralis_shell.aui:7:5
     let _id_0: u64 = f.hash_id(_parent_key, 15409293443958547925u64);
     let _bg_0: u32 = 0x06090effu32;
-    let _n_0 = f.push_node(UiNode { parent: parent, id: _id_0, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_0, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_0 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_0 = f.push_node(UiNode {
+        parent: parent,
+        id: _id_0,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_0,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_0 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
     _last_root = _n_0;
     // aur-ui:src/native_app/ui/auralis_shell.aui:9:9
     let _id_1: u64 = f.hash_id(_id_0, 4675406260407069750u64);
     let _bg_1: u32 = 0u32;
-    let _n_1 = f.push_node(UiNode { parent: _n_0, id: _id_1, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_1, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: if (_bg_1 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_1 = f.push_node(UiNode {
+        parent: _n_0,
+        id: _id_1,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 1.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_1,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: if (_bg_1 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:11:13
     let _id_2: u64 = f.hash_id(_id_1, 16462006095788064359u64);
     let _bg_2: u32 = 0x0b1017ffu32;
-    let _n_2 = f.push_node(UiNode { parent: _n_1, id: _id_2, w: 224.0f32, h: 0.0f32, pad: [16.0f32, 12.0f32, 16.0f32, 12.0f32], gap: 12.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_2, border_color: 0x1a2230ffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: flags::FIXED_W | flags::HAS_BORDER | if (_bg_2 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_2 = f.push_node(UiNode {
+        parent: _n_1,
+        id: _id_2,
+        w: 224.0f32,
+        h: 0.0f32,
+        pad: [16.0f32, 12.0f32, 16.0f32, 12.0f32],
+        gap: 12.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 1.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_2,
+        border_color: 0x1a2230ffu32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: flags::FIXED_W
+            | flags::HAS_BORDER
+            | if (_bg_2 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:19:17
     let _id_3: u64 = f.hash_id(_id_2, 10455119886369647018u64);
     let _bg_3: u32 = 0u32;
-    let _n_3 = f.push_node(UiNode { parent: _n_2, id: _id_3, w: 0.0f32, h: 32.0f32, pad: [4.0f32, 8.0f32, 4.0f32, 8.0f32], gap: 6.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_3, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_3 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_3 = f.push_node(UiNode {
+        parent: _n_2,
+        id: _id_3,
+        w: 0.0f32,
+        h: 32.0f32,
+        pad: [4.0f32, 8.0f32, 4.0f32, 8.0f32],
+        gap: 6.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_3,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_3 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:20:21
     let _id_4: u64 = f.hash_id(_id_3, 5u64);
     let _txt_4 = f.push_text("AURALIS");
     let _bg_4: u32 = 0u32;
-    let _n_4 = f.push_node(UiNode { parent: _n_3, id: _id_4, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_4, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 18.0f32, payload_idx: _txt_4, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_4 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_4 = f.push_node(UiNode {
+        parent: _n_3,
+        id: _id_4,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_4,
+        border_color: 0u32,
+        fg: 0x6ee7ffffu32,
+        font_size: 18.0f32,
+        payload_idx: _txt_4,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_4 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:21:21
     let _id_5: u64 = f.hash_id(_id_3, 6u64);
     let _txt_5 = f.push_text("v2");
     let _bg_5: u32 = 0u32;
-    let _n_5 = f.push_node(UiNode { parent: _n_3, id: _id_5, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_5, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_5, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_5 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_5 = f.push_node(UiNode {
+        parent: _n_3,
+        id: _id_5,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_5,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_5,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_5 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:25:17
     let _id_6: u64 = f.hash_id(_id_2, 9773486346356375519u64);
     let _bg_6: u32 = 0u32;
-    let _n_6 = f.push_node(UiNode { parent: _n_2, id: _id_6, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 4.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_6, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_6 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_6 = f.push_node(UiNode {
+        parent: _n_2,
+        id: _id_6,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 4.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_6,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_6 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
     for nav in app.nav_items {
         // aur-ui:src/native_app/ui/auralis_shell.aui:27:25
         let _id_7: u64 = f.hash_id(_id_6, (nav.id) as u64);
-        let _ev_7 = f.push_event(EventSlot { tag: 0, arg_u64: (nav.id) as u64 });
-        let _bg_7: u32 = (if nav.id == app.active_nav && app.active_playlist == 0 { 0x1219_24ffu32 } else { 0x0000_0000u32 }) as u32;
-        let _n_7 = f.push_node(UiNode { parent: _n_6, id: _id_7, w: 0.0f32, h: 36.0f32, pad: [8.0f32, 12.0f32, 8.0f32, 12.0f32], gap: 10.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_7, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_7, kind: Kind::Row, flags: flags::FIXED_H | flags::HIT_CLICK | if (_bg_7 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _ev_7 = f.push_event(EventSlot {
+            tag: 0,
+            arg_u64: (nav.id) as u64,
+        });
+        let _bg_7: u32 = (if nav.id == app.active_nav && app.active_playlist == 0 {
+            0x1219_24ffu32
+        } else {
+            0x0000_0000u32
+        }) as u32;
+        let _n_7 = f.push_node(UiNode {
+            parent: _n_6,
+            id: _id_7,
+            w: 0.0f32,
+            h: 36.0f32,
+            pad: [8.0f32, 12.0f32, 8.0f32, 12.0f32],
+            gap: 10.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_7,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_7,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_7 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:36:29
         let _id_8: u64 = f.hash_id(_id_7, 9u64);
         let _txt_8 = f.push_text(&nav.label);
         let _bg_8: u32 = 0u32;
-        let _n_8 = f.push_node(UiNode { parent: _n_7, id: _id_8, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_8, border_color: 0u32, fg: (if nav.id == app.active_nav && app.active_playlist == 0 { 0x6ee7_ffffu32 } else { 0xb4bf_ccffu32 }) as u32, font_size: 13.0f32, payload_idx: _txt_8, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_8 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_8 = f.push_node(UiNode {
+            parent: _n_7,
+            id: _id_8,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_8,
+            border_color: 0u32,
+            fg: (if nav.id == app.active_nav && app.active_playlist == 0 {
+                0x6ee7_ffffu32
+            } else {
+                0xb4bf_ccffu32
+            }) as u32,
+            font_size: 13.0f32,
+            payload_idx: _txt_8,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_8 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     // aur-ui:src/native_app/ui/auralis_shell.aui:45:17
     let _id_9: u64 = f.hash_id(_id_2, 3934737000003160763u64);
     let _bg_9: u32 = 0u32;
-    let _n_9 = f.push_node(UiNode { parent: _n_2, id: _id_9, w: 0.0f32, h: 0.0f32, pad: [10.0f32, 0.0f32, 0.0f32, 0.0f32], gap: 4.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_9, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_9 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_9 = f.push_node(UiNode {
+        parent: _n_2,
+        id: _id_9,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [10.0f32, 0.0f32, 0.0f32, 0.0f32],
+        gap: 4.0f32,
+        grow: 1.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_9,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_9 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:46:21
     let _id_10: u64 = f.hash_id(_id_9, 11u64);
     let _bg_10: u32 = 0u32;
-    let _n_10 = f.push_node(UiNode { parent: _n_9, id: _id_10, w: 0.0f32, h: 26.0f32, pad: [2.0f32, 8.0f32, 2.0f32, 8.0f32], gap: 6.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_10, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_10 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_10 = f.push_node(UiNode {
+        parent: _n_9,
+        id: _id_10,
+        w: 0.0f32,
+        h: 26.0f32,
+        pad: [2.0f32, 8.0f32, 2.0f32, 8.0f32],
+        gap: 6.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_10,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_10 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:47:25
     let _id_11: u64 = f.hash_id(_id_10, 12u64);
     let _txt_11 = f.push_text("PLAYLISTS");
     let _bg_11: u32 = 0u32;
-    let _n_11 = f.push_node(UiNode { parent: _n_10, id: _id_11, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_11, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_11, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_11 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_11 = f.push_node(UiNode {
+        parent: _n_10,
+        id: _id_11,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_11,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_11,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_11 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:48:25
     let _id_12: u64 = f.hash_id(_id_10, 9365683363389044819u64);
-    let _ev_12 = f.push_event(EventSlot { tag: 1, arg_u64: 0u64 });
+    let _ev_12 = f.push_event(EventSlot {
+        tag: 1,
+        arg_u64: 0u64,
+    });
     let _bg_12: u32 = 0x121924ffu32;
-    let _n_12 = f.push_node(UiNode { parent: _n_10, id: _id_12, w: 54.0f32, h: 22.0f32, pad: [3.0f32, 8.0f32, 3.0f32, 8.0f32], gap: 0.0f32, grow: 0.0f32, radius: 6.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_12, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_12, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_12 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_12 = f.push_node(UiNode {
+        parent: _n_10,
+        id: _id_12,
+        w: 54.0f32,
+        h: 22.0f32,
+        pad: [3.0f32, 8.0f32, 3.0f32, 8.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 6.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_12,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_12,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_12 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:57:29
     let _id_13: u64 = f.hash_id(_id_12, 14u64);
     let _txt_13 = f.push_text("+ New");
     let _bg_13: u32 = 0u32;
-    let _n_13 = f.push_node(UiNode { parent: _n_12, id: _id_13, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_13, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 11.0f32, payload_idx: _txt_13, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_13 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_13 = f.push_node(UiNode {
+        parent: _n_12,
+        id: _id_13,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_13,
+        border_color: 0u32,
+        fg: 0x6ee7ffffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_13,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_13 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     for pl in app.playlists {
         // aur-ui:src/native_app/ui/auralis_shell.aui:61:25
         let _id_14: u64 = f.hash_id(_id_9, (pl.id) as u64);
-        let _ev_14 = f.push_event(EventSlot { tag: 2, arg_u64: (pl.id) as u64 });
-        let _bg_14: u32 = (if pl.id == app.active_playlist { 0x1219_24ffu32 } else { 0x0000_0000u32 }) as u32;
-        let _n_14 = f.push_node(UiNode { parent: _n_9, id: _id_14, w: 0.0f32, h: 34.0f32, pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32], gap: 8.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_14, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_14, kind: Kind::Row, flags: flags::FIXED_H | flags::HIT_CLICK | if (_bg_14 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _ev_14 = f.push_event(EventSlot {
+            tag: 2,
+            arg_u64: (pl.id) as u64,
+        });
+        let _bg_14: u32 = (if pl.id == app.active_playlist {
+            0x1219_24ffu32
+        } else {
+            0x0000_0000u32
+        }) as u32;
+        let _n_14 = f.push_node(UiNode {
+            parent: _n_9,
+            id: _id_14,
+            w: 0.0f32,
+            h: 34.0f32,
+            pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32],
+            gap: 8.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_14,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_14,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_14 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:70:29
         let _id_15: u64 = f.hash_id(_id_14, 16u64);
         let _txt_15 = f.push_text(&pl.name);
         let _bg_15: u32 = 0u32;
-        let _n_15 = f.push_node(UiNode { parent: _n_14, id: _id_15, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_15, border_color: 0u32, fg: (if pl.id == app.active_playlist { 0xa78b_faffu32 } else { 0xb4bf_ccffu32 }) as u32, font_size: 13.0f32, payload_idx: _txt_15, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_15 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_15 = f.push_node(UiNode {
+            parent: _n_14,
+            id: _id_15,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_15,
+            border_color: 0u32,
+            fg: (if pl.id == app.active_playlist {
+                0xa78b_faffu32
+            } else {
+                0xb4bf_ccffu32
+            }) as u32,
+            font_size: 13.0f32,
+            payload_idx: _txt_15,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_15 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     // aur-ui:src/native_app/ui/auralis_shell.aui:80:13
     let _id_16: u64 = f.hash_id(_id_1, 413669333507617298u64);
     let _bg_16: u32 = 0x06090effu32;
-    let _n_16 = f.push_node(UiNode { parent: _n_1, id: _id_16, w: 0.0f32, h: 0.0f32, pad: [16.0f32, 20.0f32, 12.0f32, 20.0f32], gap: 12.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_16, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_16 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_16 = f.push_node(UiNode {
+        parent: _n_1,
+        id: _id_16,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [16.0f32, 20.0f32, 12.0f32, 20.0f32],
+        gap: 12.0f32,
+        grow: 1.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_16,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_16 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:88:17
     let _id_17: u64 = f.hash_id(_id_16, 14803699793435686542u64);
     let _bg_17: u32 = 0u32;
-    let _n_17 = f.push_node(UiNode { parent: _n_16, id: _id_17, w: 0.0f32, h: 42.0f32, pad: [0.0f32; 4], gap: 10.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_17, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_17 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_17 = f.push_node(UiNode {
+        parent: _n_16,
+        id: _id_17,
+        w: 0.0f32,
+        h: 42.0f32,
+        pad: [0.0f32; 4],
+        gap: 10.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_17,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_17 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:89:21
     let _id_18: u64 = f.hash_id(_id_17, 7198490560888136134u64);
-    let _inp_18 = f.push_input(app.query, "Search library, enter playlist name, or paste audio URL...");
-    let _ev_18 = f.push_event(EventSlot { tag: 3, arg_u64: 0u64 });
+    let _inp_18 = f.push_input(
+        app.query,
+        "Search library, enter playlist name, or paste audio URL...",
+    );
+    let _ev_18 = f.push_event(EventSlot {
+        tag: 3,
+        arg_u64: 0u64,
+    });
     let _bg_18: u32 = 0x0b1017ffu32;
-    let _n_18 = f.push_node(UiNode { parent: _n_17, id: _id_18, w: 0.0f32, h: 40.0f32, pad: [10.0f32, 14.0f32, 10.0f32, 14.0f32], gap: 0.0f32, grow: 1.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_18, border_color: 0x1e293bffu32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _inp_18, event_idx: _ev_18, kind: Kind::Input, flags: flags::HIT_FOCUS | if app.search_focused { flags::FOCUSED } else { 0 } | flags::FIXED_H | flags::HAS_BORDER | if (_bg_18 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_18 = f.push_node(UiNode {
+        parent: _n_17,
+        id: _id_18,
+        w: 0.0f32,
+        h: 40.0f32,
+        pad: [10.0f32, 14.0f32, 10.0f32, 14.0f32],
+        gap: 0.0f32,
+        grow: 1.0f32,
+        radius: 10.0f32,
+        border_w: 1.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_18,
+        border_color: 0x1e293bffu32,
+        fg: 0xf8fafcffu32,
+        font_size: 14.0f32,
+        payload_idx: _inp_18,
+        event_idx: _ev_18,
+        kind: Kind::Input,
+        flags: flags::HIT_FOCUS
+            | if app.search_focused {
+                flags::FOCUSED
+            } else {
+                0
+            }
+            | flags::FIXED_H
+            | flags::HAS_BORDER
+            | if (_bg_18 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     if !app.query.is_empty() {
         // aur-ui:src/native_app/ui/auralis_shell.aui:105:25
         let _id_19: u64 = f.hash_id(_id_17, 13189431785388215056u64);
-        let _ev_19 = f.push_event(EventSlot { tag: 4, arg_u64: 0u64 });
+        let _ev_19 = f.push_event(EventSlot {
+            tag: 4,
+            arg_u64: 0u64,
+        });
         let _bg_19: u32 = 0x121924ffu32;
-        let _n_19 = f.push_node(UiNode { parent: _n_17, id: _id_19, w: 68.0f32, h: 40.0f32, pad: [10.0f32, 14.0f32, 10.0f32, 14.0f32], gap: 0.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_19, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_19, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_19 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_19 = f.push_node(UiNode {
+            parent: _n_17,
+            id: _id_19,
+            w: 68.0f32,
+            h: 40.0f32,
+            pad: [10.0f32, 14.0f32, 10.0f32, 14.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_19,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_19,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_19 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:115:29
         let _id_20: u64 = f.hash_id(_id_19, 21u64);
         let _txt_20 = f.push_text("Clear");
         let _bg_20: u32 = 0u32;
-        let _n_20 = f.push_node(UiNode { parent: _n_19, id: _id_20, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_20, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 13.0f32, payload_idx: _txt_20, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_20 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_20 = f.push_node(UiNode {
+            parent: _n_19,
+            id: _id_20,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_20,
+            border_color: 0u32,
+            fg: 0xb4bfccffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_20,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_20 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     if !app.status_banner.is_empty() {
         // aur-ui:src/native_app/ui/auralis_shell.aui:122:21
         let _id_21: u64 = f.hash_id(_id_16, 13647253848431392942u64);
         let _bg_21: u32 = 0x121924ffu32;
-        let _n_21 = f.push_node(UiNode { parent: _n_16, id: _id_21, w: 0.0f32, h: 30.0f32, pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_21, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_21 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_21 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_21,
+            w: 0.0f32,
+            h: 30.0f32,
+            pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_21,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | if (_bg_21 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:130:25
         let _id_22: u64 = f.hash_id(_id_21, 23u64);
         let _txt_22 = f.push_text(app.status_banner);
         let _bg_22: u32 = 0u32;
-        let _n_22 = f.push_node(UiNode { parent: _n_21, id: _id_22, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_22, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 12.0f32, payload_idx: _txt_22, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_22 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_22 = f.push_node(UiNode {
+            parent: _n_21,
+            id: _id_22,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_22,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_22,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_22 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     // aur-ui:src/native_app/ui/auralis_shell.aui:135:17
     let _id_23: u64 = f.hash_id(_id_16, 10981173292170049276u64);
     let _bg_23: u32 = 0u32;
-    let _n_23 = f.push_node(UiNode { parent: _n_16, id: _id_23, w: 0.0f32, h: 32.0f32, pad: [2.0f32, 4.0f32, 2.0f32, 4.0f32], gap: 12.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_23, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_23 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_23 = f.push_node(UiNode {
+        parent: _n_16,
+        id: _id_23,
+        w: 0.0f32,
+        h: 32.0f32,
+        pad: [2.0f32, 4.0f32, 2.0f32, 4.0f32],
+        gap: 12.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_23,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_23 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:136:21
     let _id_24: u64 = f.hash_id(_id_23, 25u64);
     let _txt_24 = f.push_text(app.section_title);
     let _bg_24: u32 = 0u32;
-    let _n_24 = f.push_node(UiNode { parent: _n_23, id: _id_24, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_24, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 16.0f32, payload_idx: _txt_24, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_24 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_24 = f.push_node(UiNode {
+        parent: _n_23,
+        id: _id_24,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_24,
+        border_color: 0u32,
+        fg: 0xf8fafcffu32,
+        font_size: 16.0f32,
+        payload_idx: _txt_24,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_24 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     // aur-ui:src/native_app/ui/auralis_shell.aui:137:21
     let _id_25: u64 = f.hash_id(_id_23, 26u64);
     let _txt_25 = f.push_text(app.track_count_label);
     let _bg_25: u32 = 0u32;
-    let _n_25 = f.push_node(UiNode { parent: _n_23, id: _id_25, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_25, border_color: 0u32, fg: 0x737d8cffu32, font_size: 12.0f32, payload_idx: _txt_25, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_25 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    let _n_25 = f.push_node(UiNode {
+        parent: _n_23,
+        id: _id_25,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_25,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 12.0f32,
+        payload_idx: _txt_25,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_25 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     if app.active_playlist >= 101 {
         // aur-ui:src/native_app/ui/auralis_shell.aui:139:25
-        let _id_26: u64 = f.hash_id(_id_23, 13049500150370210436u64);
-        let _ev_26 = f.push_event(EventSlot { tag: 5, arg_u64: 0u64 });
+        let _id_26: u64 = f.hash_id(_id_23, 18113383117632864805u64);
+        let _ev_26 = f.push_event(EventSlot {
+            tag: 5,
+            arg_u64: 0u64,
+        });
         let _bg_26: u32 = 0x121924ffu32;
-        let _n_26 = f.push_node(UiNode { parent: _n_23, id: _id_26, w: 104.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_26, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_26, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_26 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_26 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_26,
+            w: 82.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_26,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_26,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_26 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:148:29
         let _id_27: u64 = f.hash_id(_id_26, 28u64);
-        let _txt_27 = f.push_text("+ Add Playing");
+        let _txt_27 = f.push_text("Rename");
         let _bg_27: u32 = 0u32;
-        let _n_27 = f.push_node(UiNode { parent: _n_26, id: _id_27, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_27, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 12.0f32, payload_idx: _txt_27, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_27 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_27 = f.push_node(UiNode {
+            parent: _n_26,
+            id: _id_27,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_27,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_27,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_27 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:150:25
-        let _id_28: u64 = f.hash_id(_id_23, 12372833382418107846u64);
-        let _ev_28 = f.push_event(EventSlot { tag: 6, arg_u64: 0u64 });
+        let _id_28: u64 = f.hash_id(_id_23, 13049500150370210436u64);
+        let _ev_28 = f.push_event(EventSlot {
+            tag: 6,
+            arg_u64: 0u64,
+        });
         let _bg_28: u32 = 0x121924ffu32;
-        let _n_28 = f.push_node(UiNode { parent: _n_23, id: _id_28, w: 72.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_28, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_28, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_28 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_28 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_28,
+            w: 104.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_28,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_28,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_28 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         // aur-ui:src/native_app/ui/auralis_shell.aui:159:29
         let _id_29: u64 = f.hash_id(_id_28, 30u64);
-        let _txt_29 = f.push_text("Delete");
+        let _txt_29 = f.push_text("+ Add Playing");
         let _bg_29: u32 = 0u32;
-        let _n_29 = f.push_node(UiNode { parent: _n_28, id: _id_29, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_29, border_color: 0u32, fg: 0xfb7185ffu32, font_size: 12.0f32, payload_idx: _txt_29, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_29 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_29 = f.push_node(UiNode {
+            parent: _n_28,
+            id: _id_29,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_29,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_29,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_29 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:161:25
+        let _id_30: u64 = f.hash_id(_id_23, 12372833382418107846u64);
+        let _ev_30 = f.push_event(EventSlot {
+            tag: 7,
+            arg_u64: 0u64,
+        });
+        let _bg_30: u32 = 0x121924ffu32;
+        let _n_30 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_30,
+            w: 72.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_30,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_30,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_30 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:170:29
+        let _id_31: u64 = f.hash_id(_id_30, 32u64);
+        let _txt_31 = f.push_text("Delete");
+        let _bg_31: u32 = 0u32;
+        let _n_31 = f.push_node(UiNode {
+            parent: _n_30,
+            id: _id_31,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_31,
+            border_color: 0u32,
+            fg: 0xfb7185ffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_31,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_31 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+    }
+    if app.active_playlist == 0 && app.active_nav == 2 {
+        // aur-ui:src/native_app/ui/auralis_shell.aui:174:25
+        let _id_32: u64 = f.hash_id(_id_23, 14392317060478778924u64);
+        let _ev_32 = f.push_event(EventSlot {
+            tag: 8,
+            arg_u64: 0u64,
+        });
+        let _bg_32: u32 = 0x6ee7ffffu32;
+        let _n_32 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_32,
+            w: 122.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_32,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_32,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_32 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:183:29
+        let _id_33: u64 = f.hash_id(_id_32, 34u64);
+        let _txt_33 = f.push_text("Search YouTube");
+        let _bg_33: u32 = 0u32;
+        let _n_33 = f.push_node(UiNode {
+            parent: _n_32,
+            id: _id_33,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_33,
+            border_color: 0u32,
+            fg: 0x020406ffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_33,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_33 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:185:25
+        let _id_34: u64 = f.hash_id(_id_23, 12667839670306630575u64);
+        let _ev_34 = f.push_event(EventSlot {
+            tag: 9,
+            arg_u64: 0u64,
+        });
+        let _bg_34: u32 = 0x121924ffu32;
+        let _n_34 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_34,
+            w: 132.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_34,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_34,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_34 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:194:29
+        let _id_35: u64 = f.hash_id(_id_34, 36u64);
+        let _txt_35 = f.push_text("Harvest PO Token");
+        let _bg_35: u32 = 0u32;
+        let _n_35 = f.push_node(UiNode {
+            parent: _n_34,
+            id: _id_35,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_35,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_35,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_35 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     if app.active_playlist == 0 && app.active_nav == 3 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:163:25
-        let _id_30: u64 = f.hash_id(_id_23, 17697383172760544255u64);
-        let _ev_30 = f.push_event(EventSlot { tag: 7, arg_u64: 0u64 });
-        let _bg_30: u32 = 0x121924ffu32;
-        let _n_30 = f.push_node(UiNode { parent: _n_23, id: _id_30, w: 104.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_30, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_30, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_30 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:172:29
-        let _id_31: u64 = f.hash_id(_id_30, 32u64);
-        let _txt_31 = f.push_text("Scan Library");
-        let _bg_31: u32 = 0u32;
-        let _n_31 = f.push_node(UiNode { parent: _n_30, id: _id_31, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_31, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 12.0f32, payload_idx: _txt_31, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_31 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:198:25
+        let _id_36: u64 = f.hash_id(_id_23, 17697383172760544255u64);
+        let _ev_36 = f.push_event(EventSlot {
+            tag: 10,
+            arg_u64: 0u64,
+        });
+        let _bg_36: u32 = 0x121924ffu32;
+        let _n_36 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_36,
+            w: 104.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_36,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_36,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_36 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:207:29
+        let _id_37: u64 = f.hash_id(_id_36, 38u64);
+        let _txt_37 = f.push_text("Scan Library");
+        let _bg_37: u32 = 0u32;
+        let _n_37 = f.push_node(UiNode {
+            parent: _n_36,
+            id: _id_37,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_37,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_37,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_37 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     if app.active_playlist == 0 && app.active_nav == 4 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:176:25
-        let _id_32: u64 = f.hash_id(_id_23, 11731991791090233007u64);
-        let _ev_32 = f.push_event(EventSlot { tag: 8, arg_u64: 0u64 });
-        let _bg_32: u32 = 0x6ee7ffffu32;
-        let _n_32 = f.push_node(UiNode { parent: _n_23, id: _id_32, w: 112.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_32, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_32, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_32 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:185:29
-        let _id_33: u64 = f.hash_id(_id_32, 34u64);
-        let _txt_33 = f.push_text("Download URL");
-        let _bg_33: u32 = 0u32;
-        let _n_33 = f.push_node(UiNode { parent: _n_32, id: _id_33, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_33, border_color: 0u32, fg: 0x020406ffu32, font_size: 12.0f32, payload_idx: _txt_33, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_33 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:187:25
-        let _id_34: u64 = f.hash_id(_id_23, 14112894782273053301u64);
-        let _ev_34 = f.push_event(EventSlot { tag: 9, arg_u64: 0u64 });
-        let _bg_34: u32 = 0x121924ffu32;
-        let _n_34 = f.push_node(UiNode { parent: _n_23, id: _id_34, w: 74.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_34, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_34, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_34 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:196:29
-        let _id_35: u64 = f.hash_id(_id_34, 36u64);
-        let _txt_35 = f.push_text("Refresh");
-        let _bg_35: u32 = 0u32;
-        let _n_35 = f.push_node(UiNode { parent: _n_34, id: _id_35, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_35, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_35, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_35 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    }
-    if app.active_playlist == 0 && app.active_nav == 5 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:200:25
-        let _id_36: u64 = f.hash_id(_id_23, 1214085835999092983u64);
-        let _ev_36 = f.push_event(EventSlot { tag: 10, arg_u64: 0u64 });
-        let _bg_36: u32 = 0x6ee7ffffu32;
-        let _n_36 = f.push_node(UiNode { parent: _n_23, id: _id_36, w: 108.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_36, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_36, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_36 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:209:29
-        let _id_37: u64 = f.hash_id(_id_36, 38u64);
-        let _txt_37 = f.push_text("Save Settings");
-        let _bg_37: u32 = 0u32;
-        let _n_37 = f.push_node(UiNode { parent: _n_36, id: _id_37, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_37, border_color: 0u32, fg: 0x020406ffu32, font_size: 12.0f32, payload_idx: _txt_37, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_37 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    }
-    if app.active_playlist == 0 && app.active_nav == 6 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:213:25
-        let _id_38: u64 = f.hash_id(_id_23, 15559518123850537035u64);
-        let _ev_38 = f.push_event(EventSlot { tag: 11, arg_u64: 0u64 });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:211:25
+        let _id_38: u64 = f.hash_id(_id_23, 11731991791090233007u64);
+        let _ev_38 = f.push_event(EventSlot {
+            tag: 11,
+            arg_u64: 0u64,
+        });
         let _bg_38: u32 = 0x6ee7ffffu32;
-        let _n_38 = f.push_node(UiNode { parent: _n_23, id: _id_38, w: 108.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_38, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_38, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_38 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:222:29
+        let _n_38 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_38,
+            w: 112.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_38,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_38,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_38 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:220:29
         let _id_39: u64 = f.hash_id(_id_38, 40u64);
-        let _txt_39 = f.push_text("Start Pairing");
+        let _txt_39 = f.push_text("Download URL");
         let _bg_39: u32 = 0u32;
-        let _n_39 = f.push_node(UiNode { parent: _n_38, id: _id_39, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_39, border_color: 0u32, fg: 0x020406ffu32, font_size: 12.0f32, payload_idx: _txt_39, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_39 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:224:25
-        let _id_40: u64 = f.hash_id(_id_23, 3783915006723000433u64);
-        let _ev_40 = f.push_event(EventSlot { tag: 12, arg_u64: 0u64 });
+        let _n_39 = f.push_node(UiNode {
+            parent: _n_38,
+            id: _id_39,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_39,
+            border_color: 0u32,
+            fg: 0x020406ffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_39,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_39 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:222:25
+        let _id_40: u64 = f.hash_id(_id_23, 14112894782273053301u64);
+        let _ev_40 = f.push_event(EventSlot {
+            tag: 12,
+            arg_u64: 0u64,
+        });
         let _bg_40: u32 = 0x121924ffu32;
-        let _n_40 = f.push_node(UiNode { parent: _n_23, id: _id_40, w: 74.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_40, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_40, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_40 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:233:29
+        let _n_40 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_40,
+            w: 74.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_40,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_40,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_40 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:231:29
         let _id_41: u64 = f.hash_id(_id_40, 42u64);
         let _txt_41 = f.push_text("Refresh");
         let _bg_41: u32 = 0u32;
-        let _n_41 = f.push_node(UiNode { parent: _n_40, id: _id_41, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_41, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_41, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_41 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_41 = f.push_node(UiNode {
+            parent: _n_40,
+            id: _id_41,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_41,
+            border_color: 0u32,
+            fg: 0xb4bfccffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_41,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_41 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:233:25
+        let _id_42: u64 = f.hash_id(_id_23, 1079285251177960429u64);
+        let _ev_42 = f.push_event(EventSlot {
+            tag: 9,
+            arg_u64: 0u64,
+        });
+        let _bg_42: u32 = 0x121924ffu32;
+        let _n_42 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_42,
+            w: 132.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_42,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_42,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_42 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:242:29
+        let _id_43: u64 = f.hash_id(_id_42, 44u64);
+        let _txt_43 = f.push_text("Harvest PO Token");
+        let _bg_43: u32 = 0u32;
+        let _n_43 = f.push_node(UiNode {
+            parent: _n_42,
+            id: _id_43,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_43,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_43,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_43 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+    }
+    if app.active_playlist == 0 && app.active_nav == 5 {
+        // aur-ui:src/native_app/ui/auralis_shell.aui:246:25
+        let _id_44: u64 = f.hash_id(_id_23, 14284749360573048077u64);
+        let _ev_44 = f.push_event(EventSlot {
+            tag: 13,
+            arg_u64: 0u64,
+        });
+        let _bg_44: u32 = 0x121924ffu32;
+        let _n_44 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_44,
+            w: 116.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_44,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_44,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_44 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:255:29
+        let _id_45: u64 = f.hash_id(_id_44, 46u64);
+        let _txt_45 = f.push_text("Add Scan Path");
+        let _bg_45: u32 = 0u32;
+        let _n_45 = f.push_node(UiNode {
+            parent: _n_44,
+            id: _id_45,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_45,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_45,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_45 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:257:25
+        let _id_46: u64 = f.hash_id(_id_23, 1214085835999092983u64);
+        let _ev_46 = f.push_event(EventSlot {
+            tag: 14,
+            arg_u64: 0u64,
+        });
+        let _bg_46: u32 = 0x6ee7ffffu32;
+        let _n_46 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_46,
+            w: 108.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_46,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_46,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_46 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:266:29
+        let _id_47: u64 = f.hash_id(_id_46, 48u64);
+        let _txt_47 = f.push_text("Save Settings");
+        let _bg_47: u32 = 0u32;
+        let _n_47 = f.push_node(UiNode {
+            parent: _n_46,
+            id: _id_47,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_47,
+            border_color: 0u32,
+            fg: 0x020406ffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_47,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_47 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+    }
+    if app.active_playlist == 0 && app.active_nav == 6 {
+        // aur-ui:src/native_app/ui/auralis_shell.aui:270:25
+        let _id_48: u64 = f.hash_id(_id_23, 15559518123850537035u64);
+        let _ev_48 = f.push_event(EventSlot {
+            tag: 15,
+            arg_u64: 0u64,
+        });
+        let _bg_48: u32 = 0x6ee7ffffu32;
+        let _n_48 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_48,
+            w: 108.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_48,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_48,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_48 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:279:29
+        let _id_49: u64 = f.hash_id(_id_48, 50u64);
+        let _txt_49 = f.push_text("Start Pairing");
+        let _bg_49: u32 = 0u32;
+        let _n_49 = f.push_node(UiNode {
+            parent: _n_48,
+            id: _id_49,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_49,
+            border_color: 0u32,
+            fg: 0x020406ffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_49,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_49 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:281:25
+        let _id_50: u64 = f.hash_id(_id_23, 1440271325114993086u64);
+        let _ev_50 = f.push_event(EventSlot {
+            tag: 16,
+            arg_u64: 0u64,
+        });
+        let _bg_50: u32 = 0x121924ffu32;
+        let _n_50 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_50,
+            w: 108.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_50,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_50,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_50 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:290:29
+        let _id_51: u64 = f.hash_id(_id_50, 52u64);
+        let _txt_51 = f.push_text("Complete PIN");
+        let _bg_51: u32 = 0u32;
+        let _n_51 = f.push_node(UiNode {
+            parent: _n_50,
+            id: _id_51,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_51,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_51,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_51 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:292:25
+        let _id_52: u64 = f.hash_id(_id_23, 13767275609439703261u64);
+        let _ev_52 = f.push_event(EventSlot {
+            tag: 17,
+            arg_u64: 0u64,
+        });
+        let _bg_52: u32 = 0x121924ffu32;
+        let _n_52 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_52,
+            w: 106.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_52,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_52,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_52 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:301:29
+        let _id_53: u64 = f.hash_id(_id_52, 54u64);
+        let _txt_53 = f.push_text("Connect Peer");
+        let _bg_53: u32 = 0u32;
+        let _n_53 = f.push_node(UiNode {
+            parent: _n_52,
+            id: _id_53,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_53,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_53,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_53 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:303:25
+        let _id_54: u64 = f.hash_id(_id_23, 3783915006723000433u64);
+        let _ev_54 = f.push_event(EventSlot {
+            tag: 18,
+            arg_u64: 0u64,
+        });
+        let _bg_54: u32 = 0x121924ffu32;
+        let _n_54 = f.push_node(UiNode {
+            parent: _n_23,
+            id: _id_54,
+            w: 74.0f32,
+            h: 28.0f32,
+            pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 8.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_54,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_54,
+            kind: Kind::Row,
+            flags: flags::FIXED_W
+                | flags::FIXED_H
+                | flags::HIT_CLICK
+                | if (_bg_54 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:312:29
+        let _id_55: u64 = f.hash_id(_id_54, 56u64);
+        let _txt_55 = f.push_text("Refresh");
+        let _bg_55: u32 = 0u32;
+        let _n_55 = f.push_node(UiNode {
+            parent: _n_54,
+            id: _id_55,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_55,
+            border_color: 0u32,
+            fg: 0xb4bfccffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_55,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_55 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     if app.active_playlist == 0 && app.active_nav == 4 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:240:21
-        let _id_42: u64 = f.hash_id(_id_16, 15362262556308416411u64);
-        let _bg_42: u32 = 0u32;
-        let _n_42 = f.push_node(UiNode { parent: _n_16, id: _id_42, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 8.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_42, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_42 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:319:21
+        let _id_56: u64 = f.hash_id(_id_16, 15362262556308416411u64);
+        let _bg_56: u32 = 0u32;
+        let _n_56 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_56,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 8.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_56,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: if (_bg_56 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+            ..UiNode::default()
+        });
         if app.downloads.is_empty() {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:242:29
-            let _id_43: u64 = f.hash_id(_id_42, 850039140724488064u64);
-            let _bg_43: u32 = 0x0b1017ffu32;
-            let _n_43 = f.push_node(UiNode { parent: _n_42, id: _id_43, w: 0.0f32, h: 52.0f32, pad: [14.0f32, 16.0f32, 14.0f32, 16.0f32], gap: 0.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_43, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_43 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:250:33
-            let _id_44: u64 = f.hash_id(_id_43, 45u64);
-            let _txt_44 = f.push_text("No active downloads. Paste a stream URL above and click Download URL.");
-            let _bg_44: u32 = 0u32;
-            let _n_44 = f.push_node(UiNode { parent: _n_43, id: _id_44, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_44, border_color: 0u32, fg: 0x737d8cffu32, font_size: 13.0f32, payload_idx: _txt_44, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_44 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:321:29
+            let _id_57: u64 = f.hash_id(_id_56, 850039140724488064u64);
+            let _bg_57: u32 = 0x0b1017ffu32;
+            let _n_57 = f.push_node(UiNode {
+                parent: _n_56,
+                id: _id_57,
+                w: 0.0f32,
+                h: 52.0f32,
+                pad: [14.0f32, 16.0f32, 14.0f32, 16.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_57,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_57 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:329:33
+            let _id_58: u64 = f.hash_id(_id_57, 59u64);
+            let _txt_58 = f
+                .push_text("No active downloads. Paste a stream URL above and click Download URL.");
+            let _bg_58: u32 = 0u32;
+            let _n_58 = f.push_node(UiNode {
+                parent: _n_57,
+                id: _id_58,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_58,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 13.0f32,
+                payload_idx: _txt_58,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_58 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
         for dl in app.downloads {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:254:29
-            let _id_45: u64 = f.hash_id(_id_42, (dl.id) as u64);
-            let _bg_45: u32 = 0x0b1017ffu32;
-            let _n_45 = f.push_node(UiNode { parent: _n_42, id: _id_45, w: 0.0f32, h: 56.0f32, pad: [8.0f32, 14.0f32, 8.0f32, 14.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_45, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_45 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:263:33
-            let _id_46: u64 = f.hash_id(_id_45, 47u64);
-            let _bg_46: u32 = 0u32;
-            let _n_46 = f.push_node(UiNode { parent: _n_45, id: _id_46, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 2.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_46, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_46 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:264:37
-            let _id_47: u64 = f.hash_id(_id_46, 48u64);
-            let _txt_47 = f.push_text(&dl.title);
-            let _bg_47: u32 = 0u32;
-            let _n_47 = f.push_node(UiNode { parent: _n_46, id: _id_47, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_47, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_47, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_47 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:265:37
-            let _id_48: u64 = f.hash_id(_id_46, 49u64);
-            let _txt_48 = f.push_text(&dl.status_label);
-            let _bg_48: u32 = 0u32;
-            let _n_48 = f.push_node(UiNode { parent: _n_46, id: _id_48, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_48, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_48, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_48 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:267:33
-            let _id_49: u64 = f.hash_id(_id_45, 50u64);
-            let _txt_49 = f.push_text(&dl.progress_label);
-            let _bg_49: u32 = 0u32;
-            let _n_49 = f.push_node(UiNode { parent: _n_45, id: _id_49, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_49, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 12.0f32, payload_idx: _txt_49, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_49 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:268:33
-            let _id_50: u64 = f.hash_id(_id_45, (dl.pause_btn_id) as u64);
-            let _ev_50 = f.push_event(EventSlot { tag: 13, arg_u64: (dl.id) as u64 });
-            let _bg_50: u32 = 0x121924ffu32;
-            let _n_50 = f.push_node(UiNode { parent: _n_45, id: _id_50, w: 70.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_50, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_50, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_50 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:277:37
-            let _id_51: u64 = f.hash_id(_id_50, 52u64);
-            let _txt_51 = f.push_text(if dl.is_paused { "Resume" } else { "Pause" });
-            let _bg_51: u32 = 0u32;
-            let _n_51 = f.push_node(UiNode { parent: _n_50, id: _id_51, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_51, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 12.0f32, payload_idx: _txt_51, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_51 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:279:33
-            let _id_52: u64 = f.hash_id(_id_45, (dl.cancel_btn_id) as u64);
-            let _ev_52 = f.push_event(EventSlot { tag: 14, arg_u64: (dl.id) as u64 });
-            let _bg_52: u32 = 0x121924ffu32;
-            let _n_52 = f.push_node(UiNode { parent: _n_45, id: _id_52, w: 66.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_52, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_52, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_52 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:288:37
-            let _id_53: u64 = f.hash_id(_id_52, 54u64);
-            let _txt_53 = f.push_text("Cancel");
-            let _bg_53: u32 = 0u32;
-            let _n_53 = f.push_node(UiNode { parent: _n_52, id: _id_53, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_53, border_color: 0u32, fg: 0xfb7185ffu32, font_size: 12.0f32, payload_idx: _txt_53, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_53 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:333:29
+            let _id_59: u64 = f.hash_id(_id_56, (dl.id) as u64);
+            let _bg_59: u32 = 0x0b1017ffu32;
+            let _n_59 = f.push_node(UiNode {
+                parent: _n_56,
+                id: _id_59,
+                w: 0.0f32,
+                h: 56.0f32,
+                pad: [8.0f32, 14.0f32, 8.0f32, 14.0f32],
+                gap: 12.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_59,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_59 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:342:33
+            let _id_60: u64 = f.hash_id(_id_59, 61u64);
+            let _bg_60: u32 = 0u32;
+            let _n_60 = f.push_node(UiNode {
+                parent: _n_59,
+                id: _id_60,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 2.0f32,
+                grow: 1.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_60,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Col,
+                flags: if (_bg_60 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:343:37
+            let _id_61: u64 = f.hash_id(_id_60, 62u64);
+            let _txt_61 = f.push_text(&dl.title);
+            let _bg_61: u32 = 0u32;
+            let _n_61 = f.push_node(UiNode {
+                parent: _n_60,
+                id: _id_61,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_61,
+                border_color: 0u32,
+                fg: 0xf8fafcffu32,
+                font_size: 14.0f32,
+                payload_idx: _txt_61,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_61 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:344:37
+            let _id_62: u64 = f.hash_id(_id_60, 63u64);
+            let _txt_62 = f.push_text(&dl.status_label);
+            let _bg_62: u32 = 0u32;
+            let _n_62 = f.push_node(UiNode {
+                parent: _n_60,
+                id: _id_62,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_62,
+                border_color: 0u32,
+                fg: 0xb4bfccffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_62,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_62 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:346:33
+            let _id_63: u64 = f.hash_id(_id_59, 64u64);
+            let _txt_63 = f.push_text(&dl.progress_label);
+            let _bg_63: u32 = 0u32;
+            let _n_63 = f.push_node(UiNode {
+                parent: _n_59,
+                id: _id_63,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_63,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_63,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_63 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:347:33
+            let _id_64: u64 = f.hash_id(_id_59, (dl.pause_btn_id) as u64);
+            let _ev_64 = f.push_event(EventSlot {
+                tag: 19,
+                arg_u64: (dl.id) as u64,
+            });
+            let _bg_64: u32 = 0x121924ffu32;
+            let _n_64 = f.push_node(UiNode {
+                parent: _n_59,
+                id: _id_64,
+                w: 70.0f32,
+                h: 28.0f32,
+                pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_64,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_64,
+                kind: Kind::Row,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_64 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:356:37
+            let _id_65: u64 = f.hash_id(_id_64, 66u64);
+            let _txt_65 = f.push_text(if dl.is_paused { "Resume" } else { "Pause" });
+            let _bg_65: u32 = 0u32;
+            let _n_65 = f.push_node(UiNode {
+                parent: _n_64,
+                id: _id_65,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_65,
+                border_color: 0u32,
+                fg: 0xf8fafcffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_65,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_65 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:358:33
+            let _id_66: u64 = f.hash_id(_id_59, (dl.cancel_btn_id) as u64);
+            let _ev_66 = f.push_event(EventSlot {
+                tag: 20,
+                arg_u64: (dl.id) as u64,
+            });
+            let _bg_66: u32 = 0x121924ffu32;
+            let _n_66 = f.push_node(UiNode {
+                parent: _n_59,
+                id: _id_66,
+                w: 66.0f32,
+                h: 28.0f32,
+                pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_66,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_66,
+                kind: Kind::Row,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_66 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:367:37
+            let _id_67: u64 = f.hash_id(_id_66, 68u64);
+            let _txt_67 = f.push_text("Cancel");
+            let _bg_67: u32 = 0u32;
+            let _n_67 = f.push_node(UiNode {
+                parent: _n_66,
+                id: _id_67,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_67,
+                border_color: 0u32,
+                fg: 0xfb7185ffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_67,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_67 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
     }
     if app.active_playlist == 0 && app.active_nav == 5 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:297:21
-        let _id_54: u64 = f.hash_id(_id_16, 16483553258042744469u64);
-        let _bg_54: u32 = 0u32;
-        let _n_54 = f.push_node(UiNode { parent: _n_16, id: _id_54, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 10.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_54, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_54 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:298:25
-        let _id_55: u64 = f.hash_id(_id_54, 18423581093076395582u64);
-        let _ev_55 = f.push_event(EventSlot { tag: 15, arg_u64: 0u64 });
-        let _bg_55: u32 = 0x0b1017ffu32;
-        let _n_55 = f.push_node(UiNode { parent: _n_54, id: _id_55, w: 0.0f32, h: 48.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_55, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_55, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_55 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:308:29
-        let _id_56: u64 = f.hash_id(_id_55, 57u64);
-        let _txt_56 = f.push_text("Appearance Theme");
-        let _bg_56: u32 = 0u32;
-        let _n_56 = f.push_node(UiNode { parent: _n_55, id: _id_56, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_56, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_56, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_56 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:309:29
-        let _id_57: u64 = f.hash_id(_id_55, 58u64);
-        let _txt_57 = f.push_text(app.settings_theme_label);
-        let _bg_57: u32 = 0u32;
-        let _n_57 = f.push_node(UiNode { parent: _n_55, id: _id_57, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_57, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 13.0f32, payload_idx: _txt_57, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_57 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:311:25
-        let _id_58: u64 = f.hash_id(_id_54, 9169582048909551774u64);
-        let _ev_58 = f.push_event(EventSlot { tag: 16, arg_u64: 0u64 });
-        let _bg_58: u32 = 0x0b1017ffu32;
-        let _n_58 = f.push_node(UiNode { parent: _n_54, id: _id_58, w: 0.0f32, h: 48.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_58, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_58, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_58 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:321:29
-        let _id_59: u64 = f.hash_id(_id_58, 60u64);
-        let _txt_59 = f.push_text("Gapless Playback");
-        let _bg_59: u32 = 0u32;
-        let _n_59 = f.push_node(UiNode { parent: _n_58, id: _id_59, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_59, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_59, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_59 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:322:29
-        let _id_60: u64 = f.hash_id(_id_58, 61u64);
-        let _txt_60 = f.push_text(if app.settings_gapless { "Enabled" } else { "Disabled" });
-        let _bg_60: u32 = 0u32;
-        let _n_60 = f.push_node(UiNode { parent: _n_58, id: _id_60, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_60, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 13.0f32, payload_idx: _txt_60, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_60 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:324:25
-        let _id_61: u64 = f.hash_id(_id_54, 4021307174873918236u64);
-        let _ev_61 = f.push_event(EventSlot { tag: 17, arg_u64: 0u64 });
-        let _bg_61: u32 = 0x0b1017ffu32;
-        let _n_61 = f.push_node(UiNode { parent: _n_54, id: _id_61, w: 0.0f32, h: 48.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_61, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_61, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_61 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:334:29
-        let _id_62: u64 = f.hash_id(_id_61, 63u64);
-        let _txt_62 = f.push_text("Normalize Audio");
-        let _bg_62: u32 = 0u32;
-        let _n_62 = f.push_node(UiNode { parent: _n_61, id: _id_62, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_62, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_62, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_62 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:335:29
-        let _id_63: u64 = f.hash_id(_id_61, 64u64);
-        let _txt_63 = f.push_text(if app.settings_normalize { "Enabled" } else { "Disabled" });
-        let _bg_63: u32 = 0u32;
-        let _n_63 = f.push_node(UiNode { parent: _n_61, id: _id_63, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_63, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 13.0f32, payload_idx: _txt_63, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_63 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:337:25
-        let _id_64: u64 = f.hash_id(_id_54, 15369076411758574806u64);
-        let _ev_64 = f.push_event(EventSlot { tag: 18, arg_u64: 0u64 });
-        let _bg_64: u32 = 0x0b1017ffu32;
-        let _n_64 = f.push_node(UiNode { parent: _n_54, id: _id_64, w: 0.0f32, h: 48.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_64, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_64, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_64 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:347:29
-        let _id_65: u64 = f.hash_id(_id_64, 66u64);
-        let _txt_65 = f.push_text("Auto-Import Downloads");
-        let _bg_65: u32 = 0u32;
-        let _n_65 = f.push_node(UiNode { parent: _n_64, id: _id_65, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_65, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_65, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_65 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:348:29
-        let _id_66: u64 = f.hash_id(_id_64, 67u64);
-        let _txt_66 = f.push_text(if app.settings_auto_import { "Enabled" } else { "Disabled" });
-        let _bg_66: u32 = 0u32;
-        let _n_66 = f.push_node(UiNode { parent: _n_64, id: _id_66, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_66, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 13.0f32, payload_idx: _txt_66, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_66 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:350:25
-        let _id_67: u64 = f.hash_id(_id_54, 16406652896415620333u64);
-        let _ev_67 = f.push_event(EventSlot { tag: 7, arg_u64: 0u64 });
-        let _bg_67: u32 = 0x0b1017ffu32;
-        let _n_67 = f.push_node(UiNode { parent: _n_54, id: _id_67, w: 0.0f32, h: 52.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_67, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_67, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | flags::HIT_CLICK | if (_bg_67 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:360:29
-        let _id_68: u64 = f.hash_id(_id_67, 69u64);
+        // aur-ui:src/native_app/ui/auralis_shell.aui:376:21
+        let _id_68: u64 = f.hash_id(_id_16, 16483553258042744469u64);
         let _bg_68: u32 = 0u32;
-        let _n_68 = f.push_node(UiNode { parent: _n_67, id: _id_68, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 2.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_68, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_68 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:361:33
-        let _id_69: u64 = f.hash_id(_id_68, 70u64);
-        let _txt_69 = f.push_text("Library Scan Paths (click to scan)");
-        let _bg_69: u32 = 0u32;
-        let _n_69 = f.push_node(UiNode { parent: _n_68, id: _id_69, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_69, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_69, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_69 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:362:33
-        let _id_70: u64 = f.hash_id(_id_68, 71u64);
-        let _txt_70 = f.push_text(app.settings_scan_paths_label);
+        let _n_68 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_68,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 10.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_68,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: if (_bg_68 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:377:25
+        let _id_69: u64 = f.hash_id(_id_68, 18423581093076395582u64);
+        let _ev_69 = f.push_event(EventSlot {
+            tag: 21,
+            arg_u64: 0u64,
+        });
+        let _bg_69: u32 = 0x0b1017ffu32;
+        let _n_69 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_69,
+            w: 0.0f32,
+            h: 48.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_69,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_69,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_69 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:387:29
+        let _id_70: u64 = f.hash_id(_id_69, 71u64);
+        let _txt_70 = f.push_text("Appearance Theme");
         let _bg_70: u32 = 0u32;
-        let _n_70 = f.push_node(UiNode { parent: _n_68, id: _id_70, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_70, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_70, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_70 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        let _n_70 = f.push_node(UiNode {
+            parent: _n_69,
+            id: _id_70,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_70,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_70,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_70 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:388:29
+        let _id_71: u64 = f.hash_id(_id_69, 72u64);
+        let _txt_71 = f.push_text(app.settings_theme_label);
+        let _bg_71: u32 = 0u32;
+        let _n_71 = f.push_node(UiNode {
+            parent: _n_69,
+            id: _id_71,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_71,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_71,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_71 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:390:25
+        let _id_72: u64 = f.hash_id(_id_68, 9169582048909551774u64);
+        let _ev_72 = f.push_event(EventSlot {
+            tag: 22,
+            arg_u64: 0u64,
+        });
+        let _bg_72: u32 = 0x0b1017ffu32;
+        let _n_72 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_72,
+            w: 0.0f32,
+            h: 48.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_72,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_72,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_72 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:400:29
+        let _id_73: u64 = f.hash_id(_id_72, 74u64);
+        let _txt_73 = f.push_text("Gapless Playback");
+        let _bg_73: u32 = 0u32;
+        let _n_73 = f.push_node(UiNode {
+            parent: _n_72,
+            id: _id_73,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_73,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_73,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_73 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:401:29
+        let _id_74: u64 = f.hash_id(_id_72, 75u64);
+        let _txt_74 = f.push_text(if app.settings_gapless {
+            "Enabled"
+        } else {
+            "Disabled"
+        });
+        let _bg_74: u32 = 0u32;
+        let _n_74 = f.push_node(UiNode {
+            parent: _n_72,
+            id: _id_74,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_74,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_74,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_74 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:403:25
+        let _id_75: u64 = f.hash_id(_id_68, 4021307174873918236u64);
+        let _ev_75 = f.push_event(EventSlot {
+            tag: 23,
+            arg_u64: 0u64,
+        });
+        let _bg_75: u32 = 0x0b1017ffu32;
+        let _n_75 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_75,
+            w: 0.0f32,
+            h: 48.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_75,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_75,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_75 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:413:29
+        let _id_76: u64 = f.hash_id(_id_75, 77u64);
+        let _txt_76 = f.push_text("Normalize Audio");
+        let _bg_76: u32 = 0u32;
+        let _n_76 = f.push_node(UiNode {
+            parent: _n_75,
+            id: _id_76,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_76,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_76,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_76 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:414:29
+        let _id_77: u64 = f.hash_id(_id_75, 78u64);
+        let _txt_77 = f.push_text(if app.settings_normalize {
+            "Enabled"
+        } else {
+            "Disabled"
+        });
+        let _bg_77: u32 = 0u32;
+        let _n_77 = f.push_node(UiNode {
+            parent: _n_75,
+            id: _id_77,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_77,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_77,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_77 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:416:25
+        let _id_78: u64 = f.hash_id(_id_68, 15369076411758574806u64);
+        let _ev_78 = f.push_event(EventSlot {
+            tag: 24,
+            arg_u64: 0u64,
+        });
+        let _bg_78: u32 = 0x0b1017ffu32;
+        let _n_78 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_78,
+            w: 0.0f32,
+            h: 48.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_78,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_78,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_78 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:426:29
+        let _id_79: u64 = f.hash_id(_id_78, 80u64);
+        let _txt_79 = f.push_text("Auto-Import Downloads");
+        let _bg_79: u32 = 0u32;
+        let _n_79 = f.push_node(UiNode {
+            parent: _n_78,
+            id: _id_79,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_79,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_79,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_79 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:427:29
+        let _id_80: u64 = f.hash_id(_id_78, 81u64);
+        let _txt_80 = f.push_text(if app.settings_auto_import {
+            "Enabled"
+        } else {
+            "Disabled"
+        });
+        let _bg_80: u32 = 0u32;
+        let _n_80 = f.push_node(UiNode {
+            parent: _n_78,
+            id: _id_80,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_80,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_80,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_80 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:429:25
+        let _id_81: u64 = f.hash_id(_id_68, 17399984618641950100u64);
+        let _ev_81 = f.push_event(EventSlot {
+            tag: 25,
+            arg_u64: 0u64,
+        });
+        let _bg_81: u32 = 0x0b1017ffu32;
+        let _n_81 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_81,
+            w: 0.0f32,
+            h: 48.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_81,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_81,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_81 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:439:29
+        let _id_82: u64 = f.hash_id(_id_81, 83u64);
+        let _txt_82 = f.push_text("Save to System Downloads");
+        let _bg_82: u32 = 0u32;
+        let _n_82 = f.push_node(UiNode {
+            parent: _n_81,
+            id: _id_82,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_82,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_82,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_82 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:440:29
+        let _id_83: u64 = f.hash_id(_id_81, 84u64);
+        let _txt_83 = f.push_text(if app.settings_system_downloads {
+            "Enabled"
+        } else {
+            "Disabled"
+        });
+        let _bg_83: u32 = 0u32;
+        let _n_83 = f.push_node(UiNode {
+            parent: _n_81,
+            id: _id_83,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_83,
+            border_color: 0u32,
+            fg: 0x6ee7ffffu32,
+            font_size: 13.0f32,
+            payload_idx: _txt_83,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_83 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:442:25
+        let _id_84: u64 = f.hash_id(_id_68, 16406652896415620333u64);
+        let _ev_84 = f.push_event(EventSlot {
+            tag: 10,
+            arg_u64: 0u64,
+        });
+        let _bg_84: u32 = 0x0b1017ffu32;
+        let _n_84 = f.push_node(UiNode {
+            parent: _n_68,
+            id: _id_84,
+            w: 0.0f32,
+            h: 52.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 12.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_84,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_84,
+            kind: Kind::Row,
+            flags: flags::FIXED_H
+                | flags::HAS_BORDER
+                | flags::HIT_CLICK
+                | if (_bg_84 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:452:29
+        let _id_85: u64 = f.hash_id(_id_84, 86u64);
+        let _bg_85: u32 = 0u32;
+        let _n_85 = f.push_node(UiNode {
+            parent: _n_84,
+            id: _id_85,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 2.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_85,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: if (_bg_85 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:453:33
+        let _id_86: u64 = f.hash_id(_id_85, 87u64);
+        let _txt_86 = f.push_text("Library Scan Paths (click to scan)");
+        let _bg_86: u32 = 0u32;
+        let _n_86 = f.push_node(UiNode {
+            parent: _n_85,
+            id: _id_86,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_86,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_86,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_86 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:454:33
+        let _id_87: u64 = f.hash_id(_id_85, 88u64);
+        let _txt_87 = f.push_text(app.settings_scan_paths_label);
+        let _bg_87: u32 = 0u32;
+        let _n_87 = f.push_node(UiNode {
+            parent: _n_85,
+            id: _id_87,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_87,
+            border_color: 0u32,
+            fg: 0xb4bfccffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_87,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_87 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
     }
     if app.active_playlist == 0 && app.active_nav == 6 {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:370:21
-        let _id_71: u64 = f.hash_id(_id_16, 11426952427539828103u64);
-        let _bg_71: u32 = 0u32;
-        let _n_71 = f.push_node(UiNode { parent: _n_16, id: _id_71, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 10.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_71, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_71 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:371:25
-        let _id_72: u64 = f.hash_id(_id_71, 17237975752710765624u64);
-        let _bg_72: u32 = 0x0b1017ffu32;
-        let _n_72 = f.push_node(UiNode { parent: _n_71, id: _id_72, w: 0.0f32, h: 0.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 6.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_72, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: flags::HAS_BORDER | if (_bg_72 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:379:29
-        let _id_73: u64 = f.hash_id(_id_72, 74u64);
-        let _txt_73 = f.push_text("Iroh P2P Sync");
-        let _bg_73: u32 = 0u32;
-        let _n_73 = f.push_node(UiNode { parent: _n_72, id: _id_73, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_73, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_73, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_73 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-        // aur-ui:src/native_app/ui/auralis_shell.aui:380:29
-        let _id_74: u64 = f.hash_id(_id_72, 75u64);
-        let _txt_74 = f.push_text(app.sync_status_label);
-        let _bg_74: u32 = 0u32;
-        let _n_74 = f.push_node(UiNode { parent: _n_72, id: _id_74, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_74, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_74, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_74 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:462:21
+        let _id_88: u64 = f.hash_id(_id_16, 11426952427539828103u64);
+        let _bg_88: u32 = 0u32;
+        let _n_88 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_88,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 10.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_88,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: if (_bg_88 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:463:25
+        let _id_89: u64 = f.hash_id(_id_88, 17237975752710765624u64);
+        let _bg_89: u32 = 0x0b1017ffu32;
+        let _n_89 = f.push_node(UiNode {
+            parent: _n_88,
+            id: _id_89,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+            gap: 6.0f32,
+            grow: 0.0f32,
+            radius: 10.0f32,
+            border_w: 1.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_89,
+            border_color: 0x1e293bffu32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: flags::HAS_BORDER
+                | if (_bg_89 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:471:29
+        let _id_90: u64 = f.hash_id(_id_89, 91u64);
+        let _txt_90 = f.push_text("Iroh P2P Sync");
+        let _bg_90: u32 = 0u32;
+        let _n_90 = f.push_node(UiNode {
+            parent: _n_89,
+            id: _id_90,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_90,
+            border_color: 0u32,
+            fg: 0xf8fafcffu32,
+            font_size: 14.0f32,
+            payload_idx: _txt_90,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_90 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:472:29
+        let _id_91: u64 = f.hash_id(_id_89, 92u64);
+        let _txt_91 = f.push_text(app.sync_status_label);
+        let _bg_91: u32 = 0u32;
+        let _n_91 = f.push_node(UiNode {
+            parent: _n_89,
+            id: _id_91,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_91,
+            border_color: 0u32,
+            fg: 0xb4bfccffu32,
+            font_size: 12.0f32,
+            payload_idx: _txt_91,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_91 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
+        // aur-ui:src/native_app/ui/auralis_shell.aui:473:29
+        let _id_92: u64 = f.hash_id(_id_89, 93u64);
+        let _txt_92 = f.push_text("Enter a pairing PIN in the top bar and click Complete PIN, or paste a ticket/peer address and click Connect Peer.");
+        let _bg_92: u32 = 0u32;
+        let _n_92 = f.push_node(UiNode {
+            parent: _n_89,
+            id: _id_92,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 0.0f32,
+            grow: 0.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_92,
+            border_color: 0u32,
+            fg: 0x737d8cffu32,
+            font_size: 11.0f32,
+            payload_idx: _txt_92,
+            event_idx: NO_NODE,
+            kind: Kind::Text,
+            flags: flags::HAS_TEXT
+                | if (_bg_92 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         if !app.pairing_code.is_empty() {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:382:33
-            let _id_75: u64 = f.hash_id(_id_72, 76u64);
-            let _txt_75 = f.push_text(app.pairing_code);
-            let _bg_75: u32 = 0u32;
-            let _n_75 = f.push_node(UiNode { parent: _n_72, id: _id_75, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_75, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 15.0f32, payload_idx: _txt_75, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_75 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:383:33
-            let _id_76: u64 = f.hash_id(_id_72, 77u64);
-            let _txt_76 = f.push_text(app.pairing_ticket);
-            let _bg_76: u32 = 0u32;
-            let _n_76 = f.push_node(UiNode { parent: _n_72, id: _id_76, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_76, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_76, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_76 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:475:33
+            let _id_93: u64 = f.hash_id(_id_89, 94u64);
+            let _txt_93 = f.push_text(app.pairing_code);
+            let _bg_93: u32 = 0u32;
+            let _n_93 = f.push_node(UiNode {
+                parent: _n_89,
+                id: _id_93,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_93,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 15.0f32,
+                payload_idx: _txt_93,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_93 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:476:33
+            let _id_94: u64 = f.hash_id(_id_89, 95u64);
+            let _txt_94 = f.push_text(app.pairing_ticket);
+            let _bg_94: u32 = 0u32;
+            let _n_94 = f.push_node(UiNode {
+                parent: _n_89,
+                id: _id_94,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_94,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 11.0f32,
+                payload_idx: _txt_94,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_94 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
         if app.paired_devices.is_empty() {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:387:29
-            let _id_77: u64 = f.hash_id(_id_71, 15767535514804738204u64);
-            let _bg_77: u32 = 0x0b1017ffu32;
-            let _n_77 = f.push_node(UiNode { parent: _n_71, id: _id_77, w: 0.0f32, h: 48.0f32, pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32], gap: 0.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_77, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_77 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:395:33
-            let _id_78: u64 = f.hash_id(_id_77, 79u64);
-            let _txt_78 = f.push_text("No paired devices yet. Click Start Pairing to generate a QR ticket.");
-            let _bg_78: u32 = 0u32;
-            let _n_78 = f.push_node(UiNode { parent: _n_77, id: _id_78, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_78, border_color: 0u32, fg: 0x737d8cffu32, font_size: 13.0f32, payload_idx: _txt_78, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_78 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:480:29
+            let _id_95: u64 = f.hash_id(_id_88, 15767535514804738204u64);
+            let _bg_95: u32 = 0x0b1017ffu32;
+            let _n_95 = f.push_node(UiNode {
+                parent: _n_88,
+                id: _id_95,
+                w: 0.0f32,
+                h: 48.0f32,
+                pad: [12.0f32, 16.0f32, 12.0f32, 16.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_95,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_95 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:488:33
+            let _id_96: u64 = f.hash_id(_id_95, 97u64);
+            let _txt_96 =
+                f.push_text("No paired devices yet. Click Start Pairing to generate a QR ticket.");
+            let _bg_96: u32 = 0u32;
+            let _n_96 = f.push_node(UiNode {
+                parent: _n_95,
+                id: _id_96,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_96,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 13.0f32,
+                payload_idx: _txt_96,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_96 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
         for dev in app.paired_devices {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:399:29
-            let _id_79: u64 = f.hash_id(_id_71, (dev.id) as u64);
-            let _bg_79: u32 = 0x0b1017ffu32;
-            let _n_79 = f.push_node(UiNode { parent: _n_71, id: _id_79, w: 0.0f32, h: 52.0f32, pad: [8.0f32, 14.0f32, 8.0f32, 14.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_79, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_79 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:408:33
-            let _id_80: u64 = f.hash_id(_id_79, 81u64);
-            let _bg_80: u32 = 0u32;
-            let _n_80 = f.push_node(UiNode { parent: _n_79, id: _id_80, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 2.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_80, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_80 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:409:37
-            let _id_81: u64 = f.hash_id(_id_80, 82u64);
-            let _txt_81 = f.push_text(&dev.name);
-            let _bg_81: u32 = 0u32;
-            let _n_81 = f.push_node(UiNode { parent: _n_80, id: _id_81, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_81, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_81, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_81 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:410:37
-            let _id_82: u64 = f.hash_id(_id_80, 83u64);
-            let _txt_82 = f.push_text(&dev.status_label);
-            let _bg_82: u32 = 0u32;
-            let _n_82 = f.push_node(UiNode { parent: _n_80, id: _id_82, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_82, border_color: 0u32, fg: 0x737d8cffu32, font_size: 12.0f32, payload_idx: _txt_82, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_82 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:412:33
-            let _id_83: u64 = f.hash_id(_id_79, (dev.sync_btn_id) as u64);
-            let _ev_83 = f.push_event(EventSlot { tag: 19, arg_u64: (dev.id) as u64 });
-            let _bg_83: u32 = 0x121924ffu32;
-            let _n_83 = f.push_node(UiNode { parent: _n_79, id: _id_83, w: 64.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_83, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_83, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_83 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:421:37
-            let _id_84: u64 = f.hash_id(_id_83, 85u64);
-            let _txt_84 = f.push_text("Sync");
-            let _bg_84: u32 = 0u32;
-            let _n_84 = f.push_node(UiNode { parent: _n_83, id: _id_84, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_84, border_color: 0u32, fg: 0x6ee7ffffu32, font_size: 12.0f32, payload_idx: _txt_84, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_84 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:423:33
-            let _id_85: u64 = f.hash_id(_id_79, (dev.unpair_btn_id) as u64);
-            let _ev_85 = f.push_event(EventSlot { tag: 20, arg_u64: (dev.id) as u64 });
-            let _bg_85: u32 = 0x121924ffu32;
-            let _n_85 = f.push_node(UiNode { parent: _n_79, id: _id_85, w: 68.0f32, h: 28.0f32, pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_85, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_85, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_85 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:432:37
-            let _id_86: u64 = f.hash_id(_id_85, 87u64);
-            let _txt_86 = f.push_text("Unpair");
-            let _bg_86: u32 = 0u32;
-            let _n_86 = f.push_node(UiNode { parent: _n_85, id: _id_86, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_86, border_color: 0u32, fg: 0xfb7185ffu32, font_size: 12.0f32, payload_idx: _txt_86, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_86 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:492:29
+            let _id_97: u64 = f.hash_id(_id_88, (dev.id) as u64);
+            let _bg_97: u32 = 0x0b1017ffu32;
+            let _n_97 = f.push_node(UiNode {
+                parent: _n_88,
+                id: _id_97,
+                w: 0.0f32,
+                h: 52.0f32,
+                pad: [8.0f32, 14.0f32, 8.0f32, 14.0f32],
+                gap: 12.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_97,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_97 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:501:33
+            let _id_98: u64 = f.hash_id(_id_97, 99u64);
+            let _bg_98: u32 = 0u32;
+            let _n_98 = f.push_node(UiNode {
+                parent: _n_97,
+                id: _id_98,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 2.0f32,
+                grow: 1.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_98,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Col,
+                flags: if (_bg_98 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:502:37
+            let _id_99: u64 = f.hash_id(_id_98, 100u64);
+            let _txt_99 = f.push_text(&dev.name);
+            let _bg_99: u32 = 0u32;
+            let _n_99 = f.push_node(UiNode {
+                parent: _n_98,
+                id: _id_99,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_99,
+                border_color: 0u32,
+                fg: 0xf8fafcffu32,
+                font_size: 14.0f32,
+                payload_idx: _txt_99,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_99 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:503:37
+            let _id_100: u64 = f.hash_id(_id_98, 101u64);
+            let _txt_100 = f.push_text(&dev.status_label);
+            let _bg_100: u32 = 0u32;
+            let _n_100 = f.push_node(UiNode {
+                parent: _n_98,
+                id: _id_100,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_100,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_100,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_100 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:505:33
+            let _id_101: u64 = f.hash_id(_id_97, (dev.sync_btn_id) as u64);
+            let _ev_101 = f.push_event(EventSlot {
+                tag: 26,
+                arg_u64: (dev.id) as u64,
+            });
+            let _bg_101: u32 = 0x121924ffu32;
+            let _n_101 = f.push_node(UiNode {
+                parent: _n_97,
+                id: _id_101,
+                w: 64.0f32,
+                h: 28.0f32,
+                pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_101,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_101,
+                kind: Kind::Row,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_101 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:514:37
+            let _id_102: u64 = f.hash_id(_id_101, 103u64);
+            let _txt_102 = f.push_text("Sync");
+            let _bg_102: u32 = 0u32;
+            let _n_102 = f.push_node(UiNode {
+                parent: _n_101,
+                id: _id_102,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_102,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_102,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_102 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:516:33
+            let _id_103: u64 = f.hash_id(_id_97, (dev.unpair_btn_id) as u64);
+            let _ev_103 = f.push_event(EventSlot {
+                tag: 27,
+                arg_u64: (dev.id) as u64,
+            });
+            let _bg_103: u32 = 0x121924ffu32;
+            let _n_103 = f.push_node(UiNode {
+                parent: _n_97,
+                id: _id_103,
+                w: 68.0f32,
+                h: 28.0f32,
+                pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_103,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_103,
+                kind: Kind::Row,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_103 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:525:37
+            let _id_104: u64 = f.hash_id(_id_103, 105u64);
+            let _txt_104 = f.push_text("Unpair");
+            let _bg_104: u32 = 0u32;
+            let _n_104 = f.push_node(UiNode {
+                parent: _n_103,
+                id: _id_104,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_104,
+                border_color: 0u32,
+                fg: 0xfb7185ffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_104,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_104 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
     }
-    if app.active_playlist >= 101 || (app.active_nav != 4 && app.active_nav != 5 && app.active_nav != 6) {
-        // aur-ui:src/native_app/ui/auralis_shell.aui:441:21
-        let _id_87: u64 = f.hash_id(_id_16, 16417157842708078959u64);
-        let _ev_87 = f.push_event(EventSlot { tag: 21, arg_u64: 0u64 });
-        let _bg_87: u32 = 0u32;
-        let _n_87 = f.push_node(UiNode { parent: _n_16, id: _id_87, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 4.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: (app.scroll_y) as f32, bg: _bg_87, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_87, kind: Kind::Scroll, flags: flags::CLIP | flags::HIT_SCROLL | if (_bg_87 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    if app.show_youtube_panel {
+        // aur-ui:src/native_app/ui/auralis_shell.aui:534:21
+        let _id_105: u64 = f.hash_id(_id_16, 4917568196933599259u64);
+        let _bg_105: u32 = 0u32;
+        let _n_105 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_105,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 8.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: 0.0f32,
+            bg: _bg_105,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: NO_NODE,
+            kind: Kind::Col,
+            flags: if (_bg_105 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+            ..UiNode::default()
+        });
+        if app.youtube_searching {
+            // aur-ui:src/native_app/ui/auralis_shell.aui:536:29
+            let _id_106: u64 = f.hash_id(_id_105, 11181622083127525258u64);
+            let _bg_106: u32 = 0x0b1017ffu32;
+            let _n_106 = f.push_node(UiNode {
+                parent: _n_105,
+                id: _id_106,
+                w: 0.0f32,
+                h: 40.0f32,
+                pad: [10.0f32, 14.0f32, 10.0f32, 14.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_106,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_106 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:544:33
+            let _id_107: u64 = f.hash_id(_id_106, 108u64);
+            let _txt_107 = f.push_text("Searching YouTube...");
+            let _bg_107: u32 = 0u32;
+            let _n_107 = f.push_node(UiNode {
+                parent: _n_106,
+                id: _id_107,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_107,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 13.0f32,
+                payload_idx: _txt_107,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_107 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+        }
+        for yt in app.youtube_results {
+            // aur-ui:src/native_app/ui/auralis_shell.aui:548:29
+            let _id_108: u64 = f.hash_id(_id_105, (yt.id) as u64);
+            let _bg_108: u32 = 0x0b1017ffu32;
+            let _n_108 = f.push_node(UiNode {
+                parent: _n_105,
+                id: _id_108,
+                w: 0.0f32,
+                h: 56.0f32,
+                pad: [8.0f32, 14.0f32, 8.0f32, 14.0f32],
+                gap: 12.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 1.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_108,
+                border_color: 0x1e293bffu32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HAS_BORDER
+                    | if (_bg_108 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:557:33
+            let _id_109: u64 = f.hash_id(_id_108, 110u64);
+            let _bg_109: u32 = 0u32;
+            let _n_109 = f.push_node(UiNode {
+                parent: _n_108,
+                id: _id_109,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 2.0f32,
+                grow: 1.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_109,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Col,
+                flags: if (_bg_109 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:558:37
+            let _id_110: u64 = f.hash_id(_id_109, 111u64);
+            let _txt_110 = f.push_text(&yt.title);
+            let _bg_110: u32 = 0u32;
+            let _n_110 = f.push_node(UiNode {
+                parent: _n_109,
+                id: _id_110,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_110,
+                border_color: 0u32,
+                fg: 0xf8fafcffu32,
+                font_size: 14.0f32,
+                payload_idx: _txt_110,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_110 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:559:37
+            let _id_111: u64 = f.hash_id(_id_109, 112u64);
+            let _txt_111 = f.push_text(&yt.channel);
+            let _bg_111: u32 = 0u32;
+            let _n_111 = f.push_node(UiNode {
+                parent: _n_109,
+                id: _id_111,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_111,
+                border_color: 0u32,
+                fg: 0xb4bfccffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_111,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_111 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:561:33
+            let _id_112: u64 = f.hash_id(_id_108, 113u64);
+            let _txt_112 = f.push_text(&yt.duration);
+            let _bg_112: u32 = 0u32;
+            let _n_112 = f.push_node(UiNode {
+                parent: _n_108,
+                id: _id_112,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_112,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_112,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_112 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:562:33
+            let _id_113: u64 = f.hash_id(_id_108, (yt.download_btn_id) as u64);
+            let _ev_113 = f.push_event(EventSlot {
+                tag: 28,
+                arg_u64: (yt.id) as u64,
+            });
+            let _bg_113: u32 = 0x121924ffu32;
+            let _n_113 = f.push_node(UiNode {
+                parent: _n_108,
+                id: _id_113,
+                w: 88.0f32,
+                h: 28.0f32,
+                pad: [6.0f32, 10.0f32, 6.0f32, 10.0f32],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_113,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_113,
+                kind: Kind::Row,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_113 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:571:37
+            let _id_114: u64 = f.hash_id(_id_113, 115u64);
+            let _txt_114 = f.push_text("Download");
+            let _bg_114: u32 = 0u32;
+            let _n_114 = f.push_node(UiNode {
+                parent: _n_113,
+                id: _id_114,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_114,
+                border_color: 0u32,
+                fg: 0x6ee7ffffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_114,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_114 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+        }
+    }
+    if (app.active_playlist >= 101
+        || (app.active_nav != 4 && app.active_nav != 5 && app.active_nav != 6))
+        && !app.show_youtube_panel
+    {
+        // aur-ui:src/native_app/ui/auralis_shell.aui:580:21
+        let _id_115: u64 = f.hash_id(_id_16, 16417157842708078959u64);
+        let _ev_115 = f.push_event(EventSlot {
+            tag: 29,
+            arg_u64: 0u64,
+        });
+        let _bg_115: u32 = 0u32;
+        let _n_115 = f.push_node(UiNode {
+            parent: _n_16,
+            id: _id_115,
+            w: 0.0f32,
+            h: 0.0f32,
+            pad: [0.0f32; 4],
+            gap: 4.0f32,
+            grow: 1.0f32,
+            radius: 0.0f32,
+            border_w: 0.0f32,
+            scroll_y: (app.scroll_y) as f32,
+            bg: _bg_115,
+            border_color: 0u32,
+            fg: 0xffff_ffffu32,
+            font_size: 14.0f32,
+            payload_idx: 0u32,
+            event_idx: _ev_115,
+            kind: Kind::Scroll,
+            flags: flags::CLIP
+                | flags::HIT_SCROLL
+                | if (_bg_115 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+            ..UiNode::default()
+        });
         if app.top_spacer_h > 0.0 {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:449:29
-            let _id_88: u64 = f.hash_id(_id_87, 2441558313773350465u64);
-            let _bg_88: u32 = 0u32;
-            let _n_88 = f.push_node(UiNode { parent: _n_87, id: _id_88, w: 0.0f32, h: (app.top_spacer_h) as f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_88, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Box, flags: flags::FIXED_H | if (_bg_88 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:588:29
+            let _id_116: u64 = f.hash_id(_id_115, 2441558313773350465u64);
+            let _bg_116: u32 = 0u32;
+            let _n_116 = f.push_node(UiNode {
+                parent: _n_115,
+                id: _id_116,
+                w: 0.0f32,
+                h: (app.top_spacer_h) as f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_116,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Box,
+                flags: flags::FIXED_H
+                    | if (_bg_116 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
         for track in app.visible_tracks {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:452:29
-            let _id_89: u64 = f.hash_id(_id_87, (track.id) as u64);
-            let _ev_89 = f.push_event(EventSlot { tag: 22, arg_u64: (track.id) as u64 });
-            let _bg_89: u32 = (if track.id == app.playing_track_id { 0x1219_24ffu32 } else { 0x0b10_17ffu32 }) as u32;
-            let _n_89 = f.push_node(UiNode { parent: _n_87, id: _id_89, w: 0.0f32, h: 56.0f32, pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32], gap: 12.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_89, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_89, kind: Kind::Row, flags: flags::FIXED_H | flags::HIT_CLICK | if (_bg_89 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:461:33
-            let _id_90: u64 = f.hash_id(_id_89, 91u64);
-            let _img_90 = f.push_image((track.cover_tex) as u32);
-            let _bg_90: u32 = 0u32;
-            let _n_90 = f.push_node(UiNode { parent: _n_89, id: _id_90, w: 44.0f32, h: 44.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_90, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: _img_90, event_idx: NO_NODE, kind: Kind::Image, flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_IMAGE | if (_bg_90 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:462:33
-            let _id_91: u64 = f.hash_id(_id_89, 92u64);
-            let _bg_91: u32 = 0u32;
-            let _n_91 = f.push_node(UiNode { parent: _n_89, id: _id_91, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 2.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_91, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_91 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:463:37
-            let _id_92: u64 = f.hash_id(_id_91, 93u64);
-            let _txt_92 = f.push_text(&track.title);
-            let _bg_92: u32 = 0u32;
-            let _n_92 = f.push_node(UiNode { parent: _n_91, id: _id_92, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_92, border_color: 0u32, fg: (if track.id == app.playing_track_id { 0x6ee7_ffffu32 } else { 0xf8fa_fcffu32 }) as u32, font_size: 14.0f32, payload_idx: _txt_92, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_92 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:467:37
-            let _id_93: u64 = f.hash_id(_id_91, 94u64);
-            let _txt_93 = f.push_text(&track.artist);
-            let _bg_93: u32 = 0u32;
-            let _n_93 = f.push_node(UiNode { parent: _n_91, id: _id_93, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_93, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_93, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_93 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:469:33
-            let _id_94: u64 = f.hash_id(_id_89, 95u64);
-            let _txt_94 = f.push_text(&track.album);
-            let _bg_94: u32 = 0u32;
-            let _n_94 = f.push_node(UiNode { parent: _n_89, id: _id_94, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_94, border_color: 0u32, fg: 0x737d8cffu32, font_size: 12.0f32, payload_idx: _txt_94, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_94 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-            // aur-ui:src/native_app/ui/auralis_shell.aui:470:33
-            let _id_95: u64 = f.hash_id(_id_89, 96u64);
-            let _txt_95 = f.push_text(&track.duration);
-            let _bg_95: u32 = 0u32;
-            let _n_95 = f.push_node(UiNode { parent: _n_89, id: _id_95, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_95, border_color: 0u32, fg: 0x737d8cffu32, font_size: 12.0f32, payload_idx: _txt_95, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_95 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:591:29
+            let _id_117: u64 = f.hash_id(_id_115, (track.id) as u64);
+            let _ev_117 = f.push_event(EventSlot {
+                tag: 30,
+                arg_u64: (track.id) as u64,
+            });
+            let _bg_117: u32 = (if track.id == app.playing_track_id {
+                0x1219_24ffu32
+            } else {
+                0x0b10_17ffu32
+            }) as u32;
+            let _n_117 = f.push_node(UiNode {
+                parent: _n_115,
+                id: _id_117,
+                w: 0.0f32,
+                h: 56.0f32,
+                pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32],
+                gap: 12.0f32,
+                grow: 0.0f32,
+                radius: 10.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_117,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: _ev_117,
+                kind: Kind::Row,
+                flags: flags::FIXED_H
+                    | flags::HIT_CLICK
+                    | if (_bg_117 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:600:33
+            let _id_118: u64 = f.hash_id(_id_117, 119u64);
+            let _img_118 = f.push_image((track.cover_tex) as u32);
+            let _bg_118: u32 = 0u32;
+            let _n_118 = f.push_node(UiNode {
+                parent: _n_117,
+                id: _id_118,
+                w: 44.0f32,
+                h: 44.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 8.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_118,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: _img_118,
+                event_idx: NO_NODE,
+                kind: Kind::Image,
+                flags: flags::FIXED_W
+                    | flags::FIXED_H
+                    | flags::HAS_IMAGE
+                    | if (_bg_118 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:601:33
+            let _id_119: u64 = f.hash_id(_id_117, 120u64);
+            let _bg_119: u32 = 0u32;
+            let _n_119 = f.push_node(UiNode {
+                parent: _n_117,
+                id: _id_119,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 2.0f32,
+                grow: 1.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_119,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Col,
+                flags: if (_bg_119 & 0xff) != 0 {
+                    flags::HAS_BG
+                } else {
+                    0
+                },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:602:37
+            let _id_120: u64 = f.hash_id(_id_119, 121u64);
+            let _txt_120 = f.push_text(&track.title);
+            let _bg_120: u32 = 0u32;
+            let _n_120 = f.push_node(UiNode {
+                parent: _n_119,
+                id: _id_120,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_120,
+                border_color: 0u32,
+                fg: (if track.id == app.playing_track_id {
+                    0x6ee7_ffffu32
+                } else {
+                    0xf8fa_fcffu32
+                }) as u32,
+                font_size: 14.0f32,
+                payload_idx: _txt_120,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_120 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:606:37
+            let _id_121: u64 = f.hash_id(_id_119, 122u64);
+            let _txt_121 = f.push_text(&track.artist);
+            let _bg_121: u32 = 0u32;
+            let _n_121 = f.push_node(UiNode {
+                parent: _n_119,
+                id: _id_121,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_121,
+                border_color: 0u32,
+                fg: 0xb4bfccffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_121,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_121 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:608:33
+            let _id_122: u64 = f.hash_id(_id_117, 123u64);
+            let _txt_122 = f.push_text(&track.album);
+            let _bg_122: u32 = 0u32;
+            let _n_122 = f.push_node(UiNode {
+                parent: _n_117,
+                id: _id_122,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_122,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_122,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_122 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:609:33
+            let _id_123: u64 = f.hash_id(_id_117, 124u64);
+            let _txt_123 = f.push_text(&track.duration);
+            let _bg_123: u32 = 0u32;
+            let _n_123 = f.push_node(UiNode {
+                parent: _n_117,
+                id: _id_123,
+                w: 0.0f32,
+                h: 0.0f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_123,
+                border_color: 0u32,
+                fg: 0x737d8cffu32,
+                font_size: 12.0f32,
+                payload_idx: _txt_123,
+                event_idx: NO_NODE,
+                kind: Kind::Text,
+                flags: flags::HAS_TEXT
+                    | if (_bg_123 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
+            if track.in_playlist {
+                if track.can_move_up {
+                    // aur-ui:src/native_app/ui/auralis_shell.aui:612:41
+                    let _id_124: u64 = f.hash_id(_id_117, 16257581943832813800u64);
+                    let _ev_124 = f.push_event(EventSlot {
+                        tag: 31,
+                        arg_u64: (track.id) as u64,
+                    });
+                    let _bg_124: u32 = 0x121924ffu32;
+                    let _n_124 = f.push_node(UiNode {
+                        parent: _n_117,
+                        id: _id_124,
+                        w: 32.0f32,
+                        h: 28.0f32,
+                        pad: [6.0f32, 7.0f32, 6.0f32, 7.0f32],
+                        gap: 0.0f32,
+                        grow: 0.0f32,
+                        radius: 8.0f32,
+                        border_w: 0.0f32,
+                        scroll_y: 0.0f32,
+                        bg: _bg_124,
+                        border_color: 0u32,
+                        fg: 0xffff_ffffu32,
+                        font_size: 14.0f32,
+                        payload_idx: 0u32,
+                        event_idx: _ev_124,
+                        kind: Kind::Row,
+                        flags: flags::FIXED_W
+                            | flags::FIXED_H
+                            | flags::HIT_CLICK
+                            | if (_bg_124 & 0xff) != 0 {
+                                flags::HAS_BG
+                            } else {
+                                0
+                            },
+                        ..UiNode::default()
+                    });
+                    // aur-ui:src/native_app/ui/auralis_shell.aui:621:45
+                    let _id_125: u64 = f.hash_id(_id_124, 126u64);
+                    let _txt_125 = f.push_text("Up");
+                    let _bg_125: u32 = 0u32;
+                    let _n_125 = f.push_node(UiNode {
+                        parent: _n_124,
+                        id: _id_125,
+                        w: 0.0f32,
+                        h: 0.0f32,
+                        pad: [0.0f32; 4],
+                        gap: 0.0f32,
+                        grow: 0.0f32,
+                        radius: 0.0f32,
+                        border_w: 0.0f32,
+                        scroll_y: 0.0f32,
+                        bg: _bg_125,
+                        border_color: 0u32,
+                        fg: 0xb4bfccffu32,
+                        font_size: 12.0f32,
+                        payload_idx: _txt_125,
+                        event_idx: NO_NODE,
+                        kind: Kind::Text,
+                        flags: flags::HAS_TEXT
+                            | if (_bg_125 & 0xff) != 0 {
+                                flags::HAS_BG
+                            } else {
+                                0
+                            },
+                        ..UiNode::default()
+                    });
+                }
+                if track.can_move_down {
+                    // aur-ui:src/native_app/ui/auralis_shell.aui:625:41
+                    let _id_126: u64 = f.hash_id(_id_117, 6089452700472713285u64);
+                    let _ev_126 = f.push_event(EventSlot {
+                        tag: 32,
+                        arg_u64: (track.id) as u64,
+                    });
+                    let _bg_126: u32 = 0x121924ffu32;
+                    let _n_126 = f.push_node(UiNode {
+                        parent: _n_117,
+                        id: _id_126,
+                        w: 32.0f32,
+                        h: 28.0f32,
+                        pad: [6.0f32, 7.0f32, 6.0f32, 7.0f32],
+                        gap: 0.0f32,
+                        grow: 0.0f32,
+                        radius: 8.0f32,
+                        border_w: 0.0f32,
+                        scroll_y: 0.0f32,
+                        bg: _bg_126,
+                        border_color: 0u32,
+                        fg: 0xffff_ffffu32,
+                        font_size: 14.0f32,
+                        payload_idx: 0u32,
+                        event_idx: _ev_126,
+                        kind: Kind::Row,
+                        flags: flags::FIXED_W
+                            | flags::FIXED_H
+                            | flags::HIT_CLICK
+                            | if (_bg_126 & 0xff) != 0 {
+                                flags::HAS_BG
+                            } else {
+                                0
+                            },
+                        ..UiNode::default()
+                    });
+                    // aur-ui:src/native_app/ui/auralis_shell.aui:634:45
+                    let _id_127: u64 = f.hash_id(_id_126, 128u64);
+                    let _txt_127 = f.push_text("Dn");
+                    let _bg_127: u32 = 0u32;
+                    let _n_127 = f.push_node(UiNode {
+                        parent: _n_126,
+                        id: _id_127,
+                        w: 0.0f32,
+                        h: 0.0f32,
+                        pad: [0.0f32; 4],
+                        gap: 0.0f32,
+                        grow: 0.0f32,
+                        radius: 0.0f32,
+                        border_w: 0.0f32,
+                        scroll_y: 0.0f32,
+                        bg: _bg_127,
+                        border_color: 0u32,
+                        fg: 0xb4bfccffu32,
+                        font_size: 12.0f32,
+                        payload_idx: _txt_127,
+                        event_idx: NO_NODE,
+                        kind: Kind::Text,
+                        flags: flags::HAS_TEXT
+                            | if (_bg_127 & 0xff) != 0 {
+                                flags::HAS_BG
+                            } else {
+                                0
+                            },
+                        ..UiNode::default()
+                    });
+                }
+                // aur-ui:src/native_app/ui/auralis_shell.aui:637:37
+                let _id_128: u64 = f.hash_id(_id_117, 4639048162448234787u64);
+                let _ev_128 = f.push_event(EventSlot {
+                    tag: 33,
+                    arg_u64: (track.id) as u64,
+                });
+                let _bg_128: u32 = 0x121924ffu32;
+                let _n_128 = f.push_node(UiNode {
+                    parent: _n_117,
+                    id: _id_128,
+                    w: 32.0f32,
+                    h: 28.0f32,
+                    pad: [6.0f32, 7.0f32, 6.0f32, 7.0f32],
+                    gap: 0.0f32,
+                    grow: 0.0f32,
+                    radius: 8.0f32,
+                    border_w: 0.0f32,
+                    scroll_y: 0.0f32,
+                    bg: _bg_128,
+                    border_color: 0u32,
+                    fg: 0xffff_ffffu32,
+                    font_size: 14.0f32,
+                    payload_idx: 0u32,
+                    event_idx: _ev_128,
+                    kind: Kind::Row,
+                    flags: flags::FIXED_W
+                        | flags::FIXED_H
+                        | flags::HIT_CLICK
+                        | if (_bg_128 & 0xff) != 0 {
+                            flags::HAS_BG
+                        } else {
+                            0
+                        },
+                    ..UiNode::default()
+                });
+                // aur-ui:src/native_app/ui/auralis_shell.aui:646:41
+                let _id_129: u64 = f.hash_id(_id_128, 130u64);
+                let _txt_129 = f.push_text("x");
+                let _bg_129: u32 = 0u32;
+                let _n_129 = f.push_node(UiNode {
+                    parent: _n_128,
+                    id: _id_129,
+                    w: 0.0f32,
+                    h: 0.0f32,
+                    pad: [0.0f32; 4],
+                    gap: 0.0f32,
+                    grow: 0.0f32,
+                    radius: 0.0f32,
+                    border_w: 0.0f32,
+                    scroll_y: 0.0f32,
+                    bg: _bg_129,
+                    border_color: 0u32,
+                    fg: 0xfb7185ffu32,
+                    font_size: 12.0f32,
+                    payload_idx: _txt_129,
+                    event_idx: NO_NODE,
+                    kind: Kind::Text,
+                    flags: flags::HAS_TEXT
+                        | if (_bg_129 & 0xff) != 0 {
+                            flags::HAS_BG
+                        } else {
+                            0
+                        },
+                    ..UiNode::default()
+                });
+            }
         }
         if app.bottom_spacer_h > 0.0 {
-            // aur-ui:src/native_app/ui/auralis_shell.aui:474:29
-            let _id_96: u64 = f.hash_id(_id_87, 12443147257381330155u64);
-            let _bg_96: u32 = 0u32;
-            let _n_96 = f.push_node(UiNode { parent: _n_87, id: _id_96, w: 0.0f32, h: (app.bottom_spacer_h) as f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_96, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Box, flags: flags::FIXED_H | if (_bg_96 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+            // aur-ui:src/native_app/ui/auralis_shell.aui:652:29
+            let _id_130: u64 = f.hash_id(_id_115, 12443147257381330155u64);
+            let _bg_130: u32 = 0u32;
+            let _n_130 = f.push_node(UiNode {
+                parent: _n_115,
+                id: _id_130,
+                w: 0.0f32,
+                h: (app.bottom_spacer_h) as f32,
+                pad: [0.0f32; 4],
+                gap: 0.0f32,
+                grow: 0.0f32,
+                radius: 0.0f32,
+                border_w: 0.0f32,
+                scroll_y: 0.0f32,
+                bg: _bg_130,
+                border_color: 0u32,
+                fg: 0xffff_ffffu32,
+                font_size: 14.0f32,
+                payload_idx: 0u32,
+                event_idx: NO_NODE,
+                kind: Kind::Box,
+                flags: flags::FIXED_H
+                    | if (_bg_130 & 0xff) != 0 {
+                        flags::HAS_BG
+                    } else {
+                        0
+                    },
+                ..UiNode::default()
+            });
         }
     }
-    // aur-ui:src/native_app/ui/auralis_shell.aui:482:9
-    let _id_97: u64 = f.hash_id(_id_0, 6809002914647633298u64);
-    let _bg_97: u32 = 0x0b1017ffu32;
-    let _n_97 = f.push_node(UiNode { parent: _n_0, id: _id_97, w: 0.0f32, h: 78.0f32, pad: [12.0f32, 18.0f32, 12.0f32, 18.0f32], gap: 16.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 1.0f32, scroll_y: 0.0f32, bg: _bg_97, border_color: 0x1e293bffu32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | flags::HAS_BORDER | if (_bg_97 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:491:13
-    let _id_98: u64 = f.hash_id(_id_97, 1076474901880576612u64);
-    let _bg_98: u32 = 0u32;
-    let _n_98 = f.push_node(UiNode { parent: _n_97, id: _id_98, w: 280.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 12.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_98, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_W | if (_bg_98 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:492:17
-    let _id_99: u64 = f.hash_id(_id_98, 100u64);
-    let _img_99 = f.push_image((app.now_playing_cover_tex) as u32);
-    let _bg_99: u32 = 0u32;
-    let _n_99 = f.push_node(UiNode { parent: _n_98, id: _id_99, w: 52.0f32, h: 52.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 10.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_99, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: _img_99, event_idx: NO_NODE, kind: Kind::Image, flags: flags::FIXED_W | flags::FIXED_H | flags::HAS_IMAGE | if (_bg_99 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:493:17
-    let _id_100: u64 = f.hash_id(_id_98, 101u64);
-    let _bg_100: u32 = 0u32;
-    let _n_100 = f.push_node(UiNode { parent: _n_98, id: _id_100, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 3.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_100, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_100 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:494:21
-    let _id_101: u64 = f.hash_id(_id_100, 102u64);
-    let _txt_101 = f.push_text(app.now_playing_title);
-    let _bg_101: u32 = 0u32;
-    let _n_101 = f.push_node(UiNode { parent: _n_100, id: _id_101, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_101, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 14.0f32, payload_idx: _txt_101, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_101 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:495:21
-    let _id_102: u64 = f.hash_id(_id_100, 103u64);
-    let _txt_102 = f.push_text(app.now_playing_artist);
-    let _bg_102: u32 = 0u32;
-    let _n_102 = f.push_node(UiNode { parent: _n_100, id: _id_102, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_102, border_color: 0u32, fg: 0xb4bfccffu32, font_size: 12.0f32, payload_idx: _txt_102, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_102 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:497:17
-    let _id_103: u64 = f.hash_id(_id_98, 16559860005398916633u64);
-    let _ev_103 = f.push_event(EventSlot { tag: 23, arg_u64: 0u64 });
-    let _bg_103: u32 = 0x121924ffu32;
-    let _n_103 = f.push_node(UiNode { parent: _n_98, id: _id_103, w: 32.0f32, h: 32.0f32, pad: [7.0f32, 9.0f32, 7.0f32, 9.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_103, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_103, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_103 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:506:21
-    let _id_104: u64 = f.hash_id(_id_103, 105u64);
-    let _txt_104 = f.push_text("*");
-    let _bg_104: u32 = 0u32;
-    let _n_104 = f.push_node(UiNode { parent: _n_103, id: _id_104, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_104, border_color: 0u32, fg: (if app.now_playing_liked { 0xfb71_85ffu32 } else { 0x737d_8cffu32 }) as u32, font_size: 13.0f32, payload_idx: _txt_104, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_104 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:514:13
-    let _id_105: u64 = f.hash_id(_id_97, 12526054329758991071u64);
-    let _bg_105: u32 = 0u32;
-    let _n_105 = f.push_node(UiNode { parent: _n_97, id: _id_105, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 8.0f32, grow: 1.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_105, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Col, flags: if (_bg_105 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:515:17
-    let _id_106: u64 = f.hash_id(_id_105, 17480539092181755288u64);
-    let _bg_106: u32 = 0u32;
-    let _n_106 = f.push_node(UiNode { parent: _n_105, id: _id_106, w: 0.0f32, h: 30.0f32, pad: [0.0f32; 4], gap: 10.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_106, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_106 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:516:21
-    let _id_107: u64 = f.hash_id(_id_106, 16345315444224501265u64);
-    let _ev_107 = f.push_event(EventSlot { tag: 24, arg_u64: 0u64 });
-    let _bg_107: u32 = (if app.shuffle { 0x1219_24ffu32 } else { 0x0000_0000u32 }) as u32;
-    let _n_107 = f.push_node(UiNode { parent: _n_106, id: _id_107, w: 44.0f32, h: 28.0f32, pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_107, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_107, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_107 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:525:25
-    let _id_108: u64 = f.hash_id(_id_107, 109u64);
-    let _txt_108 = f.push_text("SHF");
-    let _bg_108: u32 = 0u32;
-    let _n_108 = f.push_node(UiNode { parent: _n_107, id: _id_108, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_108, border_color: 0u32, fg: (if app.shuffle { 0x6ee7_ffffu32 } else { 0x737d_8cffu32 }) as u32, font_size: 11.0f32, payload_idx: _txt_108, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_108 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:530:21
-    let _id_109: u64 = f.hash_id(_id_106, 14894112743407734447u64);
-    let _ev_109 = f.push_event(EventSlot { tag: 25, arg_u64: 0u64 });
-    let _bg_109: u32 = 0x121924ffu32;
-    let _n_109 = f.push_node(UiNode { parent: _n_106, id: _id_109, w: 44.0f32, h: 28.0f32, pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_109, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_109, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_109 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:539:25
-    let _id_110: u64 = f.hash_id(_id_109, 111u64);
-    let _txt_110 = f.push_text("<<");
-    let _bg_110: u32 = 0u32;
-    let _n_110 = f.push_node(UiNode { parent: _n_109, id: _id_110, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_110, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 12.0f32, payload_idx: _txt_110, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_110 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:541:21
-    let _id_111: u64 = f.hash_id(_id_106, 11758679940707806817u64);
-    let _ev_111 = f.push_event(EventSlot { tag: 26, arg_u64: 0u64 });
-    let _bg_111: u32 = 0x6ee7ffffu32;
-    let _n_111 = f.push_node(UiNode { parent: _n_106, id: _id_111, w: 64.0f32, h: 28.0f32, pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32], gap: 0.0f32, grow: 0.0f32, radius: 14.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_111, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_111, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_111 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:550:25
-    let _id_112: u64 = f.hash_id(_id_111, 113u64);
-    let _txt_112 = f.push_text(if app.is_playing { "PAUSE" } else { "PLAY" });
-    let _bg_112: u32 = 0u32;
-    let _n_112 = f.push_node(UiNode { parent: _n_111, id: _id_112, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_112, border_color: 0u32, fg: 0x020406ffu32, font_size: 12.0f32, payload_idx: _txt_112, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_112 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:552:21
-    let _id_113: u64 = f.hash_id(_id_106, 12902542091693980135u64);
-    let _ev_113 = f.push_event(EventSlot { tag: 27, arg_u64: 0u64 });
-    let _bg_113: u32 = 0x121924ffu32;
-    let _n_113 = f.push_node(UiNode { parent: _n_106, id: _id_113, w: 44.0f32, h: 28.0f32, pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_113, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_113, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_113 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:561:25
-    let _id_114: u64 = f.hash_id(_id_113, 115u64);
-    let _txt_114 = f.push_text(">>");
-    let _bg_114: u32 = 0u32;
-    let _n_114 = f.push_node(UiNode { parent: _n_113, id: _id_114, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_114, border_color: 0u32, fg: 0xf8fafcffu32, font_size: 12.0f32, payload_idx: _txt_114, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_114 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:563:21
-    let _id_115: u64 = f.hash_id(_id_106, 7021333587674950101u64);
-    let _ev_115 = f.push_event(EventSlot { tag: 28, arg_u64: 0u64 });
-    let _bg_115: u32 = (if app.repeat { 0x1219_24ffu32 } else { 0x0000_0000u32 }) as u32;
-    let _n_115 = f.push_node(UiNode { parent: _n_106, id: _id_115, w: 44.0f32, h: 28.0f32, pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32], gap: 0.0f32, grow: 0.0f32, radius: 8.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_115, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: _ev_115, kind: Kind::Row, flags: flags::FIXED_W | flags::FIXED_H | flags::HIT_CLICK | if (_bg_115 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:572:25
-    let _id_116: u64 = f.hash_id(_id_115, 117u64);
-    let _txt_116 = f.push_text("RPT");
-    let _bg_116: u32 = 0u32;
-    let _n_116 = f.push_node(UiNode { parent: _n_115, id: _id_116, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_116, border_color: 0u32, fg: (if app.repeat { 0xa78b_faffu32 } else { 0x737d_8cffu32 }) as u32, font_size: 11.0f32, payload_idx: _txt_116, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_116 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:578:17
-    let _id_117: u64 = f.hash_id(_id_105, 16339582719441066017u64);
-    let _bg_117: u32 = 0u32;
-    let _n_117 = f.push_node(UiNode { parent: _n_105, id: _id_117, w: 0.0f32, h: 16.0f32, pad: [0.0f32; 4], gap: 8.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_117, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_H | if (_bg_117 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:579:21
-    let _id_118: u64 = f.hash_id(_id_117, 119u64);
-    let _txt_118 = f.push_text(app.elapsed_label);
-    let _bg_118: u32 = 0u32;
-    let _n_118 = f.push_node(UiNode { parent: _n_117, id: _id_118, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_118, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_118, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_118 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:580:21
-    let _id_119: u64 = f.hash_id(_id_117, 1075404359745362855u64);
-    let _sl_119 = f.push_slider((app.progress) as f32);
-    let _ev_119 = f.push_event(EventSlot { tag: 29, arg_u64: 0u64 });
-    let _bg_119: u32 = 0x121924ffu32;
-    let _n_119 = f.push_node(UiNode { parent: _n_117, id: _id_119, w: 0.0f32, h: 12.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 1.0f32, radius: 6.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_119, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: _sl_119, event_idx: _ev_119, kind: Kind::Slider, flags: flags::FIXED_H | flags::HIT_DRAG | if (_bg_119 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:589:21
-    let _id_120: u64 = f.hash_id(_id_117, 121u64);
-    let _txt_120 = f.push_text(app.duration_label);
-    let _bg_120: u32 = 0u32;
-    let _n_120 = f.push_node(UiNode { parent: _n_117, id: _id_120, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_120, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_120, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_120 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:594:13
-    let _id_121: u64 = f.hash_id(_id_97, 16181271108344744850u64);
-    let _bg_121: u32 = 0u32;
-    let _n_121 = f.push_node(UiNode { parent: _n_97, id: _id_121, w: 168.0f32, h: 0.0f32, pad: [16.0f32, 0.0f32, 0.0f32, 0.0f32], gap: 8.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_121, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: 0u32, event_idx: NO_NODE, kind: Kind::Row, flags: flags::FIXED_W | if (_bg_121 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:595:17
-    let _id_122: u64 = f.hash_id(_id_121, 123u64);
-    let _txt_122 = f.push_text("VOL");
-    let _bg_122: u32 = 0u32;
-    let _n_122 = f.push_node(UiNode { parent: _n_121, id: _id_122, w: 0.0f32, h: 0.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 0.0f32, radius: 0.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_122, border_color: 0u32, fg: 0x737d8cffu32, font_size: 11.0f32, payload_idx: _txt_122, event_idx: NO_NODE, kind: Kind::Text, flags: flags::HAS_TEXT | if (_bg_122 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
-    // aur-ui:src/native_app/ui/auralis_shell.aui:596:17
-    let _id_123: u64 = f.hash_id(_id_121, 4833143703298365685u64);
-    let _sl_123 = f.push_slider((app.volume) as f32);
-    let _ev_123 = f.push_event(EventSlot { tag: 30, arg_u64: 0u64 });
-    let _bg_123: u32 = 0x121924ffu32;
-    let _n_123 = f.push_node(UiNode { parent: _n_121, id: _id_123, w: 0.0f32, h: 12.0f32, pad: [0.0f32; 4], gap: 0.0f32, grow: 1.0f32, radius: 6.0f32, border_w: 0.0f32, scroll_y: 0.0f32, bg: _bg_123, border_color: 0u32, fg: 0xffff_ffffu32, font_size: 14.0f32, payload_idx: _sl_123, event_idx: _ev_123, kind: Kind::Slider, flags: flags::FIXED_H | flags::HIT_DRAG | if (_bg_123 & 0xff) != 0 { flags::HAS_BG } else { 0 }, ..UiNode::default() });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:660:9
+    let _id_131: u64 = f.hash_id(_id_0, 6809002914647633298u64);
+    let _bg_131: u32 = 0x0b1017ffu32;
+    let _n_131 = f.push_node(UiNode {
+        parent: _n_0,
+        id: _id_131,
+        w: 0.0f32,
+        h: 78.0f32,
+        pad: [12.0f32, 18.0f32, 12.0f32, 18.0f32],
+        gap: 16.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 1.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_131,
+        border_color: 0x1e293bffu32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | flags::HAS_BORDER
+            | if (_bg_131 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:669:13
+    let _id_132: u64 = f.hash_id(_id_131, 1076474901880576612u64);
+    let _bg_132: u32 = 0u32;
+    let _n_132 = f.push_node(UiNode {
+        parent: _n_131,
+        id: _id_132,
+        w: 280.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 12.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_132,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | if (_bg_132 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:670:17
+    let _id_133: u64 = f.hash_id(_id_132, 134u64);
+    let _img_133 = f.push_image((app.now_playing_cover_tex) as u32);
+    let _bg_133: u32 = 0u32;
+    let _n_133 = f.push_node(UiNode {
+        parent: _n_132,
+        id: _id_133,
+        w: 52.0f32,
+        h: 52.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 10.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_133,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: _img_133,
+        event_idx: NO_NODE,
+        kind: Kind::Image,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HAS_IMAGE
+            | if (_bg_133 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:671:17
+    let _id_134: u64 = f.hash_id(_id_132, 135u64);
+    let _bg_134: u32 = 0u32;
+    let _n_134 = f.push_node(UiNode {
+        parent: _n_132,
+        id: _id_134,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 3.0f32,
+        grow: 1.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_134,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_134 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:672:21
+    let _id_135: u64 = f.hash_id(_id_134, 136u64);
+    let _txt_135 = f.push_text(app.now_playing_title);
+    let _bg_135: u32 = 0u32;
+    let _n_135 = f.push_node(UiNode {
+        parent: _n_134,
+        id: _id_135,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_135,
+        border_color: 0u32,
+        fg: 0xf8fafcffu32,
+        font_size: 14.0f32,
+        payload_idx: _txt_135,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_135 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:673:21
+    let _id_136: u64 = f.hash_id(_id_134, 137u64);
+    let _txt_136 = f.push_text(app.now_playing_artist);
+    let _bg_136: u32 = 0u32;
+    let _n_136 = f.push_node(UiNode {
+        parent: _n_134,
+        id: _id_136,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_136,
+        border_color: 0u32,
+        fg: 0xb4bfccffu32,
+        font_size: 12.0f32,
+        payload_idx: _txt_136,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_136 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:675:17
+    let _id_137: u64 = f.hash_id(_id_132, 16559860005398916633u64);
+    let _ev_137 = f.push_event(EventSlot {
+        tag: 34,
+        arg_u64: 0u64,
+    });
+    let _bg_137: u32 = 0x121924ffu32;
+    let _n_137 = f.push_node(UiNode {
+        parent: _n_132,
+        id: _id_137,
+        w: 32.0f32,
+        h: 32.0f32,
+        pad: [7.0f32, 9.0f32, 7.0f32, 9.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 8.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_137,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_137,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_137 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:684:21
+    let _id_138: u64 = f.hash_id(_id_137, 139u64);
+    let _txt_138 = f.push_text("*");
+    let _bg_138: u32 = 0u32;
+    let _n_138 = f.push_node(UiNode {
+        parent: _n_137,
+        id: _id_138,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_138,
+        border_color: 0u32,
+        fg: (if app.now_playing_liked {
+            0xfb71_85ffu32
+        } else {
+            0x737d_8cffu32
+        }) as u32,
+        font_size: 13.0f32,
+        payload_idx: _txt_138,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_138 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:692:13
+    let _id_139: u64 = f.hash_id(_id_131, 12526054329758991071u64);
+    let _bg_139: u32 = 0u32;
+    let _n_139 = f.push_node(UiNode {
+        parent: _n_131,
+        id: _id_139,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 8.0f32,
+        grow: 1.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_139,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Col,
+        flags: if (_bg_139 & 0xff) != 0 {
+            flags::HAS_BG
+        } else {
+            0
+        },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:693:17
+    let _id_140: u64 = f.hash_id(_id_139, 17480539092181755288u64);
+    let _bg_140: u32 = 0u32;
+    let _n_140 = f.push_node(UiNode {
+        parent: _n_139,
+        id: _id_140,
+        w: 0.0f32,
+        h: 30.0f32,
+        pad: [0.0f32; 4],
+        gap: 10.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_140,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_140 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:694:21
+    let _id_141: u64 = f.hash_id(_id_140, 16345315444224501265u64);
+    let _ev_141 = f.push_event(EventSlot {
+        tag: 35,
+        arg_u64: 0u64,
+    });
+    let _bg_141: u32 = (if app.shuffle {
+        0x1219_24ffu32
+    } else {
+        0x0000_0000u32
+    }) as u32;
+    let _n_141 = f.push_node(UiNode {
+        parent: _n_140,
+        id: _id_141,
+        w: 44.0f32,
+        h: 28.0f32,
+        pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 8.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_141,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_141,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_141 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:703:25
+    let _id_142: u64 = f.hash_id(_id_141, 143u64);
+    let _txt_142 = f.push_text("SHF");
+    let _bg_142: u32 = 0u32;
+    let _n_142 = f.push_node(UiNode {
+        parent: _n_141,
+        id: _id_142,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_142,
+        border_color: 0u32,
+        fg: (if app.shuffle {
+            0x6ee7_ffffu32
+        } else {
+            0x737d_8cffu32
+        }) as u32,
+        font_size: 11.0f32,
+        payload_idx: _txt_142,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_142 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:708:21
+    let _id_143: u64 = f.hash_id(_id_140, 14894112743407734447u64);
+    let _ev_143 = f.push_event(EventSlot {
+        tag: 36,
+        arg_u64: 0u64,
+    });
+    let _bg_143: u32 = 0x121924ffu32;
+    let _n_143 = f.push_node(UiNode {
+        parent: _n_140,
+        id: _id_143,
+        w: 44.0f32,
+        h: 28.0f32,
+        pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 8.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_143,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_143,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_143 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:717:25
+    let _id_144: u64 = f.hash_id(_id_143, 145u64);
+    let _txt_144 = f.push_text("<<");
+    let _bg_144: u32 = 0u32;
+    let _n_144 = f.push_node(UiNode {
+        parent: _n_143,
+        id: _id_144,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_144,
+        border_color: 0u32,
+        fg: 0xf8fafcffu32,
+        font_size: 12.0f32,
+        payload_idx: _txt_144,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_144 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:719:21
+    let _id_145: u64 = f.hash_id(_id_140, 11758679940707806817u64);
+    let _ev_145 = f.push_event(EventSlot {
+        tag: 37,
+        arg_u64: 0u64,
+    });
+    let _bg_145: u32 = 0x6ee7ffffu32;
+    let _n_145 = f.push_node(UiNode {
+        parent: _n_140,
+        id: _id_145,
+        w: 64.0f32,
+        h: 28.0f32,
+        pad: [6.0f32, 12.0f32, 6.0f32, 12.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 14.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_145,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_145,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_145 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:728:25
+    let _id_146: u64 = f.hash_id(_id_145, 147u64);
+    let _txt_146 = f.push_text(if app.is_playing { "PAUSE" } else { "PLAY" });
+    let _bg_146: u32 = 0u32;
+    let _n_146 = f.push_node(UiNode {
+        parent: _n_145,
+        id: _id_146,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_146,
+        border_color: 0u32,
+        fg: 0x020406ffu32,
+        font_size: 12.0f32,
+        payload_idx: _txt_146,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_146 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:730:21
+    let _id_147: u64 = f.hash_id(_id_140, 12902542091693980135u64);
+    let _ev_147 = f.push_event(EventSlot {
+        tag: 38,
+        arg_u64: 0u64,
+    });
+    let _bg_147: u32 = 0x121924ffu32;
+    let _n_147 = f.push_node(UiNode {
+        parent: _n_140,
+        id: _id_147,
+        w: 44.0f32,
+        h: 28.0f32,
+        pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 8.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_147,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_147,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_147 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:739:25
+    let _id_148: u64 = f.hash_id(_id_147, 149u64);
+    let _txt_148 = f.push_text(">>");
+    let _bg_148: u32 = 0u32;
+    let _n_148 = f.push_node(UiNode {
+        parent: _n_147,
+        id: _id_148,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_148,
+        border_color: 0u32,
+        fg: 0xf8fafcffu32,
+        font_size: 12.0f32,
+        payload_idx: _txt_148,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_148 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:741:21
+    let _id_149: u64 = f.hash_id(_id_140, 7021333587674950101u64);
+    let _ev_149 = f.push_event(EventSlot {
+        tag: 39,
+        arg_u64: 0u64,
+    });
+    let _bg_149: u32 = (if app.repeat {
+        0x1219_24ffu32
+    } else {
+        0x0000_0000u32
+    }) as u32;
+    let _n_149 = f.push_node(UiNode {
+        parent: _n_140,
+        id: _id_149,
+        w: 44.0f32,
+        h: 28.0f32,
+        pad: [6.0f32, 8.0f32, 6.0f32, 8.0f32],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 8.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_149,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: _ev_149,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | flags::FIXED_H
+            | flags::HIT_CLICK
+            | if (_bg_149 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:750:25
+    let _id_150: u64 = f.hash_id(_id_149, 151u64);
+    let _txt_150 = f.push_text("RPT");
+    let _bg_150: u32 = 0u32;
+    let _n_150 = f.push_node(UiNode {
+        parent: _n_149,
+        id: _id_150,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_150,
+        border_color: 0u32,
+        fg: (if app.repeat {
+            0xa78b_faffu32
+        } else {
+            0x737d_8cffu32
+        }) as u32,
+        font_size: 11.0f32,
+        payload_idx: _txt_150,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_150 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:756:17
+    let _id_151: u64 = f.hash_id(_id_139, 16339582719441066017u64);
+    let _bg_151: u32 = 0u32;
+    let _n_151 = f.push_node(UiNode {
+        parent: _n_139,
+        id: _id_151,
+        w: 0.0f32,
+        h: 16.0f32,
+        pad: [0.0f32; 4],
+        gap: 8.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_151,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_H
+            | if (_bg_151 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:757:21
+    let _id_152: u64 = f.hash_id(_id_151, 153u64);
+    let _txt_152 = f.push_text(app.elapsed_label);
+    let _bg_152: u32 = 0u32;
+    let _n_152 = f.push_node(UiNode {
+        parent: _n_151,
+        id: _id_152,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_152,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_152,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_152 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:758:21
+    let _id_153: u64 = f.hash_id(_id_151, 1075404359745362855u64);
+    let _sl_153 = f.push_slider((app.progress) as f32);
+    let _ev_153 = f.push_event(EventSlot {
+        tag: 40,
+        arg_u64: 0u64,
+    });
+    let _bg_153: u32 = 0x121924ffu32;
+    let _n_153 = f.push_node(UiNode {
+        parent: _n_151,
+        id: _id_153,
+        w: 0.0f32,
+        h: 12.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 1.0f32,
+        radius: 6.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_153,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: _sl_153,
+        event_idx: _ev_153,
+        kind: Kind::Slider,
+        flags: flags::FIXED_H
+            | flags::HIT_DRAG
+            | if (_bg_153 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:767:21
+    let _id_154: u64 = f.hash_id(_id_151, 155u64);
+    let _txt_154 = f.push_text(app.duration_label);
+    let _bg_154: u32 = 0u32;
+    let _n_154 = f.push_node(UiNode {
+        parent: _n_151,
+        id: _id_154,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_154,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_154,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_154 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:772:13
+    let _id_155: u64 = f.hash_id(_id_131, 16181271108344744850u64);
+    let _bg_155: u32 = 0u32;
+    let _n_155 = f.push_node(UiNode {
+        parent: _n_131,
+        id: _id_155,
+        w: 168.0f32,
+        h: 0.0f32,
+        pad: [16.0f32, 0.0f32, 0.0f32, 0.0f32],
+        gap: 8.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_155,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: 0u32,
+        event_idx: NO_NODE,
+        kind: Kind::Row,
+        flags: flags::FIXED_W
+            | if (_bg_155 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:773:17
+    let _id_156: u64 = f.hash_id(_id_155, 157u64);
+    let _txt_156 = f.push_text("VOL");
+    let _bg_156: u32 = 0u32;
+    let _n_156 = f.push_node(UiNode {
+        parent: _n_155,
+        id: _id_156,
+        w: 0.0f32,
+        h: 0.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 0.0f32,
+        radius: 0.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_156,
+        border_color: 0u32,
+        fg: 0x737d8cffu32,
+        font_size: 11.0f32,
+        payload_idx: _txt_156,
+        event_idx: NO_NODE,
+        kind: Kind::Text,
+        flags: flags::HAS_TEXT
+            | if (_bg_156 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
+    // aur-ui:src/native_app/ui/auralis_shell.aui:774:17
+    let _id_157: u64 = f.hash_id(_id_155, 4833143703298365685u64);
+    let _sl_157 = f.push_slider((app.volume) as f32);
+    let _ev_157 = f.push_event(EventSlot {
+        tag: 41,
+        arg_u64: 0u64,
+    });
+    let _bg_157: u32 = 0x121924ffu32;
+    let _n_157 = f.push_node(UiNode {
+        parent: _n_155,
+        id: _id_157,
+        w: 0.0f32,
+        h: 12.0f32,
+        pad: [0.0f32; 4],
+        gap: 0.0f32,
+        grow: 1.0f32,
+        radius: 6.0f32,
+        border_w: 0.0f32,
+        scroll_y: 0.0f32,
+        bg: _bg_157,
+        border_color: 0u32,
+        fg: 0xffff_ffffu32,
+        font_size: 14.0f32,
+        payload_idx: _sl_157,
+        event_idx: _ev_157,
+        kind: Kind::Slider,
+        flags: flags::FIXED_H
+            | flags::HIT_DRAG
+            | if (_bg_157 & 0xff) != 0 {
+                flags::HAS_BG
+            } else {
+                0
+            },
+        ..UiNode::default()
+    });
     _last_root
 }
-

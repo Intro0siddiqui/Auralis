@@ -140,7 +140,6 @@ fn build_quickjs_resolver() {
     println!("cargo:rustc-link-lib=pthread");
 }
 
-
 fn configure_zgraphics_link() {
     use std::path::PathBuf;
 
@@ -158,15 +157,15 @@ fn configure_zgraphics_link() {
     lib_candidates.push(manifest_dir.join("../z-graphics/zig-out/lib"));
 
     let found_lib_dir = lib_candidates.into_iter().find(|dir| {
-        dir.join("libzgraphics.a").exists()
-            || dir.join("libzgraphics.so").exists()
-            || dir.join("libzgraphics.dylib").exists()
-            || dir.join("zgraphics.lib").exists()
+        dir.join("libzgraphics.a").exists() || dir.join("libz-graphics.a").exists()
+            || dir.join("libzgraphics.so").exists() || dir.join("libz-graphics.so").exists()
+            || dir.join("libzgraphics.dylib").exists() || dir.join("libz-graphics.dylib").exists()
+            || dir.join("zgraphics.lib").exists() || dir.join("z-graphics.lib").exists()
     });
 
     if let Some(lib_dir) = found_lib_dir {
         println!("cargo:rustc-link-search=native={}", lib_dir.display());
-        println!("cargo:rustc-link-lib=zgraphics");
+        println!("cargo:rustc-link-lib=z-graphics");
         if target.contains("android") {
             println!("cargo:rustc-link-lib=vulkan");
             println!("cargo:rustc-link-lib=android");

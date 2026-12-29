@@ -79,11 +79,7 @@ impl FontAtlas {
     }
 
     /// Creates a new atlas using a caller-supplied [`GlyphRasterizer`].
-    pub fn with_rasterizer(
-        width: u32,
-        height: u32,
-        rasterizer: Box<dyn GlyphRasterizer>,
-    ) -> Self {
+    pub fn with_rasterizer(width: u32, height: u32, rasterizer: Box<dyn GlyphRasterizer>) -> Self {
         let w = width.max(16);
         let h = height.max(16);
         Self {

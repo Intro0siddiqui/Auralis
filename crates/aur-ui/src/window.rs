@@ -362,7 +362,8 @@ impl ZgWindowRunner {
 
         unsafe { ZG_SetVSync(surface, cfg.vsync) };
 
-        let vert_shader = unsafe { ZG_CreateShaderModule(surface, vert_spv.as_ptr(), vert_spv.len()) };
+        let vert_shader =
+            unsafe { ZG_CreateShaderModule(surface, vert_spv.as_ptr(), vert_spv.len()) };
         if vert_shader.is_null() {
             unsafe {
                 ZG_DestroySurface(surface);
@@ -371,7 +372,8 @@ impl ZgWindowRunner {
             return Err(RenderError::NullHandle("vert_shader"));
         }
 
-        let frag_shader = unsafe { ZG_CreateShaderModule(surface, frag_spv.as_ptr(), frag_spv.len()) };
+        let frag_shader =
+            unsafe { ZG_CreateShaderModule(surface, frag_spv.as_ptr(), frag_spv.len()) };
         if frag_shader.is_null() {
             unsafe {
                 ZG_DestroyShaderModule(surface, vert_shader);
