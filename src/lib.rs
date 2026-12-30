@@ -464,7 +464,6 @@ pub fn run() {
     #[cfg(feature = "native-ui")]
     {
         NativeAuralisApp::run();
-        return;
     }
     #[cfg(all(feature = "tauri-ui", not(feature = "native-ui")))]
     {

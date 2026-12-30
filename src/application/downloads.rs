@@ -84,6 +84,21 @@ pub fn validate_stream_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Infer the audio container from the last path segment of a direct URL.
+///
+/// Query strings and fragments are ignored so signed URLs still resolve to
+/// their real extension. Returns `None` for unknown or missing extensions.
+pub fn infer_direct_format(url: &str) -> Option<AudioFormat> {
+    let without_query = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .trim_end_matches('/');
+    let file_name = without_query.rsplit('/').next()?;
+    let (_, ext) = file_name.rsplit_once('.')?;
+    AudioFormat::from_extension(ext)
+}
+
 /// Build a [`StreamDownload`] from a request and an optional resolver result.
 ///
 /// When `resolved` is supplied (a YouTube page URL resolved beforehand), its
@@ -98,7 +113,7 @@ pub fn build_stream_download(
 
     match resolved {
         Some(resolved) => {
-            if !resolved.stream_url.starts_with("https://") {
+            if resolved.sabr.is_none() && !resolved.stream_url.starts_with("https://") {
                 return Err("Resolved stream URL is not HTTPS".to_string());
             }
             let title = if request.title.trim().is_empty() {
@@ -134,27 +149,35 @@ pub fn build_stream_download(
                     .or(resolved.expected_duration_secs)
                     .or(resolved.duration_secs)
                     .or(resolved.duration),
+                sabr: resolved.sabr.clone(),
             })
         }
-        None => Ok(StreamDownload {
-            stream_url: request.url.clone(),
-            title: request.title.clone(),
-            artist: request.artist.clone(),
-            album: request.album.clone(),
-            platform: request
-                .platform
-                .clone()
-                .unwrap_or_else(|| "unknown".to_string()),
-            format,
-            ext: request
-                .ext
-                .clone()
-                .unwrap_or_else(|| format.extension().to_string()),
-            total_bytes: request.total_bytes,
-            thumbnail: request.thumbnail.clone(),
-            headers: request.headers.clone(),
-            expected_duration_secs: request.expected_duration_secs,
-        }),
+        None => {
+            let format = request
+                .format
+                .or_else(|| infer_direct_format(&request.url))
+                .unwrap_or(format);
+            Ok(StreamDownload {
+                stream_url: request.url.clone(),
+                title: request.title.clone(),
+                artist: request.artist.clone(),
+                album: request.album.clone(),
+                platform: request
+                    .platform
+                    .clone()
+                    .unwrap_or_else(|| "unknown".to_string()),
+                format,
+                ext: request
+                    .ext
+                    .clone()
+                    .unwrap_or_else(|| format.extension().to_string()),
+                total_bytes: request.total_bytes,
+                thumbnail: request.thumbnail.clone(),
+                headers: request.headers.clone(),
+                expected_duration_secs: request.expected_duration_secs,
+                sabr: None,
+            })
+        }
     }
 }
 
@@ -500,10 +523,29 @@ mod tests {
     }
 
     #[test]
-    fn direct_request_builds_stream_with_defaults() {
-        let req = sample_request("https://cdn.example.com/a.webm");
+    fn direct_request_infers_container_from_url_extension() {
+        let req = sample_request("https://cdn.example.com/a.webm?token=abc");
         let stream = build_stream_download(&req, None).unwrap();
-        assert_eq!(stream.stream_url, "https://cdn.example.com/a.webm");
+        assert_eq!(
+            stream.stream_url,
+            "https://cdn.example.com/a.webm?token=abc"
+        );
+        assert_eq!(stream.title, "Song");
+        assert_eq!(stream.format, AudioFormat::Webm);
+        assert_eq!(stream.ext, "webm");
+        assert_eq!(stream.platform, "unknown");
+
+        let req = sample_request("https://cdn.example.com/a.m4a#t=3");
+        let stream = build_stream_download(&req, None).unwrap();
+        assert_eq!(stream.format, AudioFormat::M4a);
+        assert_eq!(stream.ext, "m4a");
+    }
+
+    #[test]
+    fn direct_request_builds_stream_with_defaults() {
+        let req = sample_request("https://cdn.example.com/stream");
+        let stream = build_stream_download(&req, None).unwrap();
+        assert_eq!(stream.stream_url, "https://cdn.example.com/stream");
         assert_eq!(stream.title, "Song");
         assert_eq!(stream.format, AudioFormat::Mp3);
         assert_eq!(stream.ext, "mp3");
@@ -531,6 +573,7 @@ mod tests {
             duration: None,
             duration_secs: None,
             client: Some("ANDROID_VR".to_string()),
+            sabr: None,
         };
         let mut req = sample_request("https://www.youtube.com/watch?v=abc");
         req.title = "  ".to_string();
@@ -553,6 +596,51 @@ mod tests {
     }
 
     #[test]
+    fn sabr_resolved_track_builds_stream_with_opaque_config() {
+        let sabr_cfg = serde_json::json!({
+            "server_abr_streaming_url": "https://rr---sn.example.com/abr",
+            "video_playback_ustreamer_config": "e30=",
+            "client": "ANDROID_VR",
+            "client_info": { "clientName": 3 },
+            "formats": [],
+            "audio_itag": 140,
+            "po_token": null,
+            "visitor_data": null
+        });
+        let resolved = ResolvedTrack {
+            kind: Some("sabr".to_string()),
+            // The placeholder keeps the http(s) URL check satisfied; the
+            // real transfer is driven by the opaque `sabr` config.
+            stream_url: "sabr://sabr".to_string(),
+            title: "Sabr Track".to_string(),
+            artist: None,
+            author: None,
+            album: None,
+            platform: Some("youtube".to_string()),
+            ext: None,
+            total_bytes: None,
+            thumbnail: None,
+            headers: None,
+            expected_duration_secs: None,
+            duration: None,
+            duration_secs: None,
+            client: None,
+            sabr: Some(sabr_cfg),
+        };
+        let req = sample_request("https://www.youtube.com/watch?v=abc");
+        let stream = build_stream_download(&req, Some(&resolved)).unwrap();
+        assert_eq!(stream.stream_url, "sabr://sabr");
+        let cfg = stream
+            .sabr
+            .as_ref()
+            .expect("sabr config carried on the stream");
+        assert_eq!(
+            cfg["server_abr_streaming_url"],
+            "https://rr---sn.example.com/abr"
+        );
+    }
+
+    #[test]
     fn resolved_non_https_stream_is_rejected() {
         let mut resolved = ResolvedTrack {
             kind: None,
@@ -570,6 +658,7 @@ mod tests {
             duration: None,
             duration_secs: None,
             client: None,
+            sabr: None,
         };
         let req = sample_request("https://www.youtube.com/watch?v=abc");
         assert!(build_stream_download(&req, Some(&resolved)).is_err());

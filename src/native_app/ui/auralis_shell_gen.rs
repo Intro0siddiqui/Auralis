@@ -118,7 +118,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     let _id_0: u64 = f.hash_id(_parent_key, 15409293443958547925u64);
     let _bg_0: u32 = 0x06090effu32;
     let _n_0 = f.push_node(UiNode {
-        parent: parent,
+        parent,
         id: _id_0,
         w: 0.0f32,
         h: 0.0f32,
@@ -320,16 +320,16 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     });
     for nav in app.nav_items {
         // aur-ui:src/native_app/ui/auralis_shell.aui:27:25
-        let _id_7: u64 = f.hash_id(_id_6, (nav.id) as u64);
+        let _id_7: u64 = f.hash_id(_id_6, nav.id);
         let _ev_7 = f.push_event(EventSlot {
             tag: 0,
-            arg_u64: (nav.id) as u64,
+            arg_u64: (nav.id),
         });
-        let _bg_7: u32 = (if nav.id == app.active_nav && app.active_playlist == 0 {
+        let _bg_7: u32 = if nav.id == app.active_nav && app.active_playlist == 0 {
             0x1219_24ffu32
         } else {
             0x0000_0000u32
-        }) as u32;
+        };
         let _n_7 = f.push_node(UiNode {
             parent: _n_6,
             id: _id_7,
@@ -378,7 +378,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 0x6ee7_ffffu32
             } else {
                 0xb4bf_ccffu32
-            }) as u32,
+            }),
             font_size: 13.0f32,
             payload_idx: _txt_8,
             event_idx: NO_NODE,
@@ -546,16 +546,16 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     });
     for pl in app.playlists {
         // aur-ui:src/native_app/ui/auralis_shell.aui:61:25
-        let _id_14: u64 = f.hash_id(_id_9, (pl.id) as u64);
+        let _id_14: u64 = f.hash_id(_id_9, pl.id);
         let _ev_14 = f.push_event(EventSlot {
             tag: 2,
-            arg_u64: (pl.id) as u64,
+            arg_u64: (pl.id),
         });
-        let _bg_14: u32 = (if pl.id == app.active_playlist {
+        let _bg_14: u32 = if pl.id == app.active_playlist {
             0x1219_24ffu32
         } else {
             0x0000_0000u32
-        }) as u32;
+        };
         let _n_14 = f.push_node(UiNode {
             parent: _n_9,
             id: _id_14,
@@ -604,7 +604,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 0xa78b_faffu32
             } else {
                 0xb4bf_ccffu32
-            }) as u32,
+            }),
             font_size: 13.0f32,
             payload_idx: _txt_15,
             event_idx: NO_NODE,
@@ -2019,7 +2019,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         }
         for dl in app.downloads {
             // aur-ui:src/native_app/ui/auralis_shell.aui:333:29
-            let _id_59: u64 = f.hash_id(_id_56, (dl.id) as u64);
+            let _id_59: u64 = f.hash_id(_id_56, dl.id);
             let _bg_59: u32 = 0x0b1017ffu32;
             let _n_59 = f.push_node(UiNode {
                 parent: _n_56,
@@ -2167,10 +2167,10 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 ..UiNode::default()
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:347:33
-            let _id_64: u64 = f.hash_id(_id_59, (dl.pause_btn_id) as u64);
+            let _id_64: u64 = f.hash_id(_id_59, dl.pause_btn_id);
             let _ev_64 = f.push_event(EventSlot {
                 tag: 19,
-                arg_u64: (dl.id) as u64,
+                arg_u64: (dl.id),
             });
             let _bg_64: u32 = 0x121924ffu32;
             let _n_64 = f.push_node(UiNode {
@@ -2232,10 +2232,10 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 ..UiNode::default()
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:358:33
-            let _id_66: u64 = f.hash_id(_id_59, (dl.cancel_btn_id) as u64);
+            let _id_66: u64 = f.hash_id(_id_59, dl.cancel_btn_id);
             let _ev_66 = f.push_event(EventSlot {
                 tag: 20,
-                arg_u64: (dl.id) as u64,
+                arg_u64: (dl.id),
             });
             let _bg_66: u32 = 0x121924ffu32;
             let _n_66 = f.push_node(UiNode {
@@ -3217,7 +3217,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         }
         for dev in app.paired_devices {
             // aur-ui:src/native_app/ui/auralis_shell.aui:492:29
-            let _id_97: u64 = f.hash_id(_id_88, (dev.id) as u64);
+            let _id_97: u64 = f.hash_id(_id_88, dev.id);
             let _bg_97: u32 = 0x0b1017ffu32;
             let _n_97 = f.push_node(UiNode {
                 parent: _n_88,
@@ -3335,10 +3335,10 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 ..UiNode::default()
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:505:33
-            let _id_101: u64 = f.hash_id(_id_97, (dev.sync_btn_id) as u64);
+            let _id_101: u64 = f.hash_id(_id_97, dev.sync_btn_id);
             let _ev_101 = f.push_event(EventSlot {
                 tag: 26,
-                arg_u64: (dev.id) as u64,
+                arg_u64: (dev.id),
             });
             let _bg_101: u32 = 0x121924ffu32;
             let _n_101 = f.push_node(UiNode {
@@ -3400,10 +3400,10 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 ..UiNode::default()
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:516:33
-            let _id_103: u64 = f.hash_id(_id_97, (dev.unpair_btn_id) as u64);
+            let _id_103: u64 = f.hash_id(_id_97, dev.unpair_btn_id);
             let _ev_103 = f.push_event(EventSlot {
                 tag: 27,
-                arg_u64: (dev.id) as u64,
+                arg_u64: (dev.id),
             });
             let _bg_103: u32 = 0x121924ffu32;
             let _n_103 = f.push_node(UiNode {
@@ -3559,7 +3559,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         }
         for yt in app.youtube_results {
             // aur-ui:src/native_app/ui/auralis_shell.aui:548:29
-            let _id_108: u64 = f.hash_id(_id_105, (yt.id) as u64);
+            let _id_108: u64 = f.hash_id(_id_105, yt.id);
             let _bg_108: u32 = 0x0b1017ffu32;
             let _n_108 = f.push_node(UiNode {
                 parent: _n_105,
@@ -3707,10 +3707,10 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 ..UiNode::default()
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:562:33
-            let _id_113: u64 = f.hash_id(_id_108, (yt.download_btn_id) as u64);
+            let _id_113: u64 = f.hash_id(_id_108, yt.download_btn_id);
             let _ev_113 = f.push_event(EventSlot {
                 tag: 28,
-                arg_u64: (yt.id) as u64,
+                arg_u64: (yt.id),
             });
             let _bg_113: u32 = 0x121924ffu32;
             let _n_113 = f.push_node(UiNode {
@@ -3794,7 +3794,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
             grow: 1.0f32,
             radius: 0.0f32,
             border_w: 0.0f32,
-            scroll_y: (app.scroll_y) as f32,
+            scroll_y: (app.scroll_y),
             bg: _bg_115,
             border_color: 0u32,
             fg: 0xffff_ffffu32,
@@ -3819,7 +3819,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 parent: _n_115,
                 id: _id_116,
                 w: 0.0f32,
-                h: (app.top_spacer_h) as f32,
+                h: (app.top_spacer_h),
                 pad: [0.0f32; 4],
                 gap: 0.0f32,
                 grow: 0.0f32,
@@ -3844,16 +3844,16 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         }
         for track in app.visible_tracks {
             // aur-ui:src/native_app/ui/auralis_shell.aui:591:29
-            let _id_117: u64 = f.hash_id(_id_115, (track.id) as u64);
+            let _id_117: u64 = f.hash_id(_id_115, track.id);
             let _ev_117 = f.push_event(EventSlot {
                 tag: 30,
-                arg_u64: (track.id) as u64,
+                arg_u64: (track.id),
             });
-            let _bg_117: u32 = (if track.id == app.playing_track_id {
+            let _bg_117: u32 = if track.id == app.playing_track_id {
                 0x1219_24ffu32
             } else {
                 0x0b10_17ffu32
-            }) as u32;
+            };
             let _n_117 = f.push_node(UiNode {
                 parent: _n_115,
                 id: _id_117,
@@ -3883,7 +3883,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
             });
             // aur-ui:src/native_app/ui/auralis_shell.aui:600:33
             let _id_118: u64 = f.hash_id(_id_117, 119u64);
-            let _img_118 = f.push_image((track.cover_tex) as u32);
+            let _img_118 = f.push_image(track.cover_tex);
             let _bg_118: u32 = 0u32;
             let _n_118 = f.push_node(UiNode {
                 parent: _n_117,
@@ -3962,7 +3962,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                     0x6ee7_ffffu32
                 } else {
                     0xf8fa_fcffu32
-                }) as u32,
+                }),
                 font_size: 14.0f32,
                 payload_idx: _txt_120,
                 event_idx: NO_NODE,
@@ -4071,7 +4071,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                     let _id_124: u64 = f.hash_id(_id_117, 16257581943832813800u64);
                     let _ev_124 = f.push_event(EventSlot {
                         tag: 31,
-                        arg_u64: (track.id) as u64,
+                        arg_u64: (track.id),
                     });
                     let _bg_124: u32 = 0x121924ffu32;
                     let _n_124 = f.push_node(UiNode {
@@ -4138,7 +4138,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                     let _id_126: u64 = f.hash_id(_id_117, 6089452700472713285u64);
                     let _ev_126 = f.push_event(EventSlot {
                         tag: 32,
-                        arg_u64: (track.id) as u64,
+                        arg_u64: (track.id),
                     });
                     let _bg_126: u32 = 0x121924ffu32;
                     let _n_126 = f.push_node(UiNode {
@@ -4204,7 +4204,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 let _id_128: u64 = f.hash_id(_id_117, 4639048162448234787u64);
                 let _ev_128 = f.push_event(EventSlot {
                     tag: 33,
-                    arg_u64: (track.id) as u64,
+                    arg_u64: (track.id),
                 });
                 let _bg_128: u32 = 0x121924ffu32;
                 let _n_128 = f.push_node(UiNode {
@@ -4275,7 +4275,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
                 parent: _n_115,
                 id: _id_130,
                 w: 0.0f32,
-                h: (app.bottom_spacer_h) as f32,
+                h: (app.bottom_spacer_h),
                 pad: [0.0f32; 4],
                 gap: 0.0f32,
                 grow: 0.0f32,
@@ -4360,7 +4360,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     });
     // aur-ui:src/native_app/ui/auralis_shell.aui:670:17
     let _id_133: u64 = f.hash_id(_id_132, 134u64);
-    let _img_133 = f.push_image((app.now_playing_cover_tex) as u32);
+    let _img_133 = f.push_image(app.now_playing_cover_tex);
     let _bg_133: u32 = 0u32;
     let _n_133 = f.push_node(UiNode {
         parent: _n_132,
@@ -4534,7 +4534,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
             0xfb71_85ffu32
         } else {
             0x737d_8cffu32
-        }) as u32,
+        }),
         font_size: 13.0f32,
         payload_idx: _txt_138,
         event_idx: NO_NODE,
@@ -4610,11 +4610,11 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         tag: 35,
         arg_u64: 0u64,
     });
-    let _bg_141: u32 = (if app.shuffle {
+    let _bg_141: u32 = if app.shuffle {
         0x1219_24ffu32
     } else {
         0x0000_0000u32
-    }) as u32;
+    };
     let _n_141 = f.push_node(UiNode {
         parent: _n_140,
         id: _id_141,
@@ -4664,7 +4664,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
             0x6ee7_ffffu32
         } else {
             0x737d_8cffu32
-        }) as u32,
+        }),
         font_size: 11.0f32,
         payload_idx: _txt_142,
         event_idx: NO_NODE,
@@ -4878,11 +4878,11 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
         tag: 39,
         arg_u64: 0u64,
     });
-    let _bg_149: u32 = (if app.repeat {
+    let _bg_149: u32 = if app.repeat {
         0x1219_24ffu32
     } else {
         0x0000_0000u32
-    }) as u32;
+    };
     let _n_149 = f.push_node(UiNode {
         parent: _n_140,
         id: _id_149,
@@ -4932,7 +4932,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
             0xa78b_faffu32
         } else {
             0x737d_8cffu32
-        }) as u32,
+        }),
         font_size: 11.0f32,
         payload_idx: _txt_150,
         event_idx: NO_NODE,
@@ -5006,7 +5006,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     });
     // aur-ui:src/native_app/ui/auralis_shell.aui:758:21
     let _id_153: u64 = f.hash_id(_id_151, 1075404359745362855u64);
-    let _sl_153 = f.push_slider((app.progress) as f32);
+    let _sl_153 = f.push_slider(app.progress);
     let _ev_153 = f.push_event(EventSlot {
         tag: 40,
         arg_u64: 0u64,
@@ -5130,7 +5130,7 @@ pub fn build_auralis_shell(f: &mut UiFrame, parent: NodeIdx, app: &ShellView) ->
     });
     // aur-ui:src/native_app/ui/auralis_shell.aui:774:17
     let _id_157: u64 = f.hash_id(_id_155, 4833143703298365685u64);
-    let _sl_157 = f.push_slider((app.volume) as f32);
+    let _sl_157 = f.push_slider(app.volume);
     let _ev_157 = f.push_event(EventSlot {
         tag: 41,
         arg_u64: 0u64,

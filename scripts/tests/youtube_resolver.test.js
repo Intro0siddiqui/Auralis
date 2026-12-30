@@ -1844,9 +1844,11 @@ describe('YouTube Search & Streaming Integration', () => {
         // ...and structurally, not merely by ordering: the top-up lives in the
         // `else` arm of that decision. Without the `else` the two would be
         // sequential and the ordering assertion above would pass while a
-        // recovered file still fell through into the top-up.
+        // recovered file still fell through into the top-up. An `else if
+        // <guard>` arm (the SABR jobs carry no HTTP URL, so the range top-up
+        // is not offered for them) is the same arm, tightened by a guard.
         const between = runStream.slice(acceptAt, topUpAt);
-        assert.ok(/\}\s*else\s*\{/.test(between),
+        assert.ok(/\}\s*else(\s+if\s+\w+\s*)?\{/.test(between),
             'the top-up must be gated by an else arm on the acceptance decision');
         // The decoder is not trusted: the container and a full decode decide.
         assert.ok(dsrc.includes('inspect_container') && dsrc.includes('inspect_content'),

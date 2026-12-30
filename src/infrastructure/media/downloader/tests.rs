@@ -1035,6 +1035,7 @@ async fn downloader_with_job_in(
         total_bytes: None,
         format: AudioFormat::M4a,
         ext: "m4a".to_string(),
+        sabr: None,
     };
     let mut progress =
         DownloadProgress::with_id(id, job.stream_url.clone(), job.title.clone(), job.format);
@@ -1456,6 +1457,7 @@ async fn a_zero_advertised_length_fails_instead_of_retrying_forever() {
             thumbnail: None,
             headers: None,
             expected_duration_secs: None,
+            sabr: None,
         })
         .await
         .expect("a download request should be accepted");
@@ -1533,6 +1535,7 @@ async fn test_download_progress_id_matches_job_id() {
         thumbnail: None,
         headers: None,
         expected_duration_secs: None,
+        sabr: None,
     };
 
     let job_id = downloader
@@ -1575,6 +1578,7 @@ async fn test_resume_rejects_non_paused_download() {
         total_bytes: None,
         format: AudioFormat::Mp3,
         ext: "mp3".to_string(),
+        sabr: None,
     };
     let mut progress = DownloadProgress::with_id(
         id,

@@ -599,7 +599,7 @@ impl AndroidScanner {
             // Incremental check: if track exists, duration > 0, has art, and size/mtime match, skip
             if let Some(existing_track) = existing.as_ref() {
                 let mtime_match = raw.date_modified.is_none() || existing_track.mtime == mtime;
-                let needs_art = existing_track.album_art_path.as_ref().map_or(true, |p| {
+                let needs_art = existing_track.album_art_path.as_ref().is_none_or(|p| {
                     !p.starts_with("data:")
                         && !p.starts_with("http")
                         && std::fs::File::open(p).is_err()

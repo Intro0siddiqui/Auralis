@@ -1,5 +1,6 @@
 //! Minimal standalone `.aui` → Rust AOT compiler (zero proc-macros, `std`-only).
 
+#![allow(clippy::byte_char_slices)]
 use std::fmt::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

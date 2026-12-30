@@ -11,6 +11,7 @@ use crate::infrastructure::media::po_token_cache::PoTokenCache;
 use crate::infrastructure::media::po_token_harvester::PoTokenHarvester;
 use crate::infrastructure::media::qjs_resolver;
 use crate::infrastructure::media::StreamProxy;
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -87,7 +88,7 @@ pub async fn download_audio(
         info!(url = %request.url, "Resolving YouTube page URL headlessly via QuickJS-ng");
         let mut opts = serde_json::json!({ "container": request.ext.as_deref().unwrap_or("auto") });
         let resolved = resolve_youtube_track_with_po_token(&app, &request.url, &mut opts).await?;
-        if !resolved.stream_url.starts_with("https://") {
+        if resolved.sabr.is_none() && !resolved.stream_url.starts_with("https://") {
             return Err("Resolved stream URL is not HTTPS".to_string());
         }
         StreamDownload {
@@ -116,6 +117,7 @@ pub async fn download_audio(
             expected_duration_secs: request
                 .expected_duration_secs
                 .or(resolved.expected_duration_secs),
+            sabr: resolved.sabr.clone(),
         }
     } else {
         StreamDownload {
@@ -136,6 +138,7 @@ pub async fn download_audio(
             thumbnail: request.thumbnail.clone(),
             headers: request.headers.clone(),
             expected_duration_secs: request.expected_duration_secs,
+            sabr: None,
         }
     };
 
@@ -219,15 +222,13 @@ pub(crate) fn spawn_download_progress_emitter(
                                 }
 
                                 for p in candidates {
-                                    if p.exists() {
-                                        if let Ok(_) = scanner.process_file(&p, &repo).await {
-                                            if let Ok(Some(track)) =
-                                                repo.find_by_path(&p.to_string_lossy()).await
-                                            {
-                                                progress.track_id = Some(track.id);
-                                                info!(track_id = %track.id, path = %p.display(), "Immediate download ingestion succeeded");
-                                                break;
-                                            }
+                                    if p.exists() && scanner.process_file(&p, &repo).await.is_ok() {
+                                        if let Ok(Some(track)) =
+                                            repo.find_by_path(&p.to_string_lossy()).await
+                                        {
+                                            progress.track_id = Some(track.id);
+                                            info!(track_id = %track.id, path = %p.display(), "Immediate download ingestion succeeded");
+                                            break;
                                         }
                                     }
                                 }
@@ -298,6 +299,7 @@ pub async fn download_playlist(
             thumbnail: item.thumbnail,
             headers: item.headers.clone(),
             expected_duration_secs: item.expected_duration_secs,
+            sabr: None,
         };
 
         match downloader.download(stream).await {
@@ -378,6 +380,7 @@ pub struct HttpFetchRequest {
     pub method: Option<String>,
     pub headers: Option<HashMap<String, Option<String>>>,
     pub body: Option<String>,
+    pub body_base64: Option<String>,
 }
 
 /// Response payload from native HTTP fetch.
@@ -387,6 +390,7 @@ pub struct HttpFetchResponse {
     pub status_text: String,
     pub headers: HashMap<String, String>,
     pub body: String,
+    pub body_base64: Option<String>,
 }
 
 /// Native HTTP fetch command executed via reqwest without browser CORS restrictions.
@@ -449,7 +453,14 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
         }
     }
 
-    if let Some(body) = request.body {
+    if let Some(b64) = request.body_base64.as_deref() {
+        if !b64.is_empty() {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .map_err(|e| format!("Invalid body_base64: {e}"))?;
+            req_builder = req_builder.body(bytes);
+        }
+    } else if let Some(body) = request.body {
         req_builder = req_builder.body(body);
     }
 
@@ -477,16 +488,19 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
         }
     }
 
-    let body = response
-        .text()
+    let bytes = response
+        .bytes()
         .await
         .map_err(|e| format!("Failed reading response body: {e}"))?;
+    let body = String::from_utf8_lossy(&bytes).into_owned();
+    let body_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
     Ok(HttpFetchResponse {
         status,
         status_text,
         headers: resp_headers,
         body,
+        body_base64: Some(body_base64),
     })
 }
 

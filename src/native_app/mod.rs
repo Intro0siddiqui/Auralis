@@ -27,8 +27,8 @@ use crate::application::downloads::{DownloadRequest, DownloadService};
 use crate::application::resolver;
 use crate::application::sync::{CompletePairingRequest, SyncAppService};
 use crate::domain::models::{
-    AudioFormat, DownloadProgress, DownloadStatus, PairedDevice, PairingInfo, Playlist, RepeatMode,
-    ScanSummary, Settings, SyncStatus, ThemeMode, Track, TrackFilter,
+    DownloadProgress, DownloadStatus, PairedDevice, PairingInfo, Playlist, RepeatMode, ScanSummary,
+    Settings, SyncStatus, ThemeMode, Track, TrackFilter,
 };
 use crate::domain::repositories::{PlaylistRepository, TrackRepository};
 use crate::domain::services::SyncService;
@@ -465,6 +465,15 @@ fn parse_youtube_search_results(
     Ok(items)
 }
 
+fn truncate_ui_text(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max_chars).collect();
+    out.push('…');
+    out
+}
+
 impl NativeAuralisApp {
     /// Resolve the default platform app data directory (no Tauri `PathResolver` needed).
     pub fn default_data_dir() -> PathBuf {
@@ -743,11 +752,21 @@ impl NativeAuralisApp {
     /// download reached `Completed` in this update.
     fn apply_downloads_list(&mut self, downloads: Vec<DownloadProgress>) -> bool {
         let mut completed_titles = Vec::new();
+        let mut failed_messages = Vec::new();
         let mut activity = false;
         for d in &downloads {
             let prev = self.last_download_statuses.insert(d.id, d.status);
             if d.status == DownloadStatus::Completed && prev != Some(DownloadStatus::Completed) {
                 completed_titles.push(d.title.clone());
+            }
+            if d.status == DownloadStatus::Failed && prev != Some(DownloadStatus::Failed) {
+                let reason = d
+                    .error
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("unknown error");
+                failed_messages.push((d.title.clone(), truncate_ui_text(reason, 180)));
             }
             activity |= !matches!(
                 d.status,
@@ -761,13 +780,20 @@ impl NativeAuralisApp {
             .map(|(idx, d)| {
                 let id = 10_000 + (idx as u64) + 1;
                 let pct = (d.progress.clamp(0.0, 1.0) * 100.0).round() as u32;
+                let mut status_label = format!("{} · {}", d.platform, d.status);
+                if d.status == DownloadStatus::Failed {
+                    if let Some(err) = d.error.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                        status_label.push_str(" — ");
+                        status_label.push_str(&truncate_ui_text(err, 120));
+                    }
+                }
                 DownloadRow {
                     id,
                     download_uuid: d.id,
                     pause_btn_id: 20_000 + (idx as u64) + 1,
                     cancel_btn_id: 30_000 + (idx as u64) + 1,
                     title: d.title,
-                    status_label: format!("{} · {}", d.platform, d.status),
+                    status_label,
                     progress_label: format!("{}%", pct),
                     is_paused: d.status == DownloadStatus::Paused,
                 }
@@ -777,6 +803,9 @@ impl NativeAuralisApp {
         let completed_any = !completed_titles.is_empty();
         for title in completed_titles {
             self.on_download_completed(title);
+        }
+        if let Some((title, reason)) = failed_messages.last() {
+            self.status_banner = format!("Download failed \"{title}\": {reason}");
         }
         completed_any
     }
@@ -2000,8 +2029,8 @@ impl NativeAuralisApp {
                             artist: None,
                             album: None,
                             platform: Some("direct".into()),
-                            format: Some(AudioFormat::Mp3),
-                            ext: Some("mp3".into()),
+                            format: None,
+                            ext: None,
                             total_bytes: None,
                             thumbnail: None,
                             headers: None,
@@ -2225,7 +2254,7 @@ impl NativeAuralisApp {
             UiEvent::ToggleShuffle => {
                 self.shuffle = !self.shuffle;
                 if let Some(ref player) = self.player {
-                    let _ = self.rt.block_on(player.set_shuffle(self.shuffle));
+                    self.rt.block_on(player.set_shuffle(self.shuffle));
                 }
             }
             UiEvent::PrevTrack => {
@@ -2276,7 +2305,7 @@ impl NativeAuralisApp {
                     RepeatMode::One => RepeatMode::Off,
                 };
                 if let Some(ref player) = self.player {
-                    let _ = self.rt.block_on(player.set_repeat_mode(self.repeat_mode));
+                    self.rt.block_on(player.set_repeat_mode(self.repeat_mode));
                 }
             }
             UiEvent::SeekTo { value } => {
@@ -2633,7 +2662,7 @@ fn format_mmss(secs: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::DeviceType;
+    use crate::domain::models::{AudioFormat, DeviceType};
     use crate::domain::repositories::SyncRepository;
     use crate::infrastructure::media::MockDownloadWebViewHost;
 
@@ -2913,6 +2942,39 @@ mod tests {
         assert!(app.status_banner().contains("Downloaded \"Test Track\""));
 
         // Re-observing the same completed record must not re-trigger completion.
+        app.status_banner = "unchanged".into();
+        assert!(!app.apply_downloads_list(vec![progress]));
+        assert_eq!(app.status_banner(), "unchanged");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn native_app_surfaces_failed_download_error_once() {
+        let tmp = std::env::temp_dir().join(format!("auralis_dl_fail_test_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut app = NativeAuralisApp::new(&tmp).expect("NativeAuralisApp::new");
+        let mut progress = DownloadProgress::new(
+            "https://example.invalid/a.mp3".into(),
+            "Broken Track".into(),
+            AudioFormat::Mp3,
+        );
+        progress.status = DownloadStatus::Downloading;
+        assert!(!app.apply_downloads_list(vec![progress.clone()]));
+        assert_eq!(app.downloads[0].status_label, "unknown · downloading");
+
+        progress.status = DownloadStatus::Failed;
+        progress.error = Some("HTTP 404 Not Found [example.invalid] body: nope".into());
+        assert!(!app.apply_downloads_list(vec![progress.clone()]));
+        assert_eq!(
+            app.downloads[0].status_label,
+            "unknown · failed — HTTP 404 Not Found [example.invalid] body: nope"
+        );
+        assert!(app
+            .status_banner()
+            .contains("Download failed \"Broken Track\": HTTP 404 Not Found"));
+
         app.status_banner = "unchanged".into();
         assert!(!app.apply_downloads_list(vec![progress]));
         assert_eq!(app.status_banner(), "unchanged");
@@ -3362,6 +3424,55 @@ mod tests {
             }),
             "connect peer should resolve to a banner; banner: {}",
             app.status_banner()
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    #[ignore = "live network: resolves and downloads a YouTube track end-to-end"]
+    fn native_app_live_youtube_download_ingests_into_library() {
+        let url = std::env::var("PROBE_URL")
+            .unwrap_or_else(|_| "https://www.youtube.com/watch?v=jNQXAC9IVRw".to_string());
+        let tmp = std::env::temp_dir().join(format!("auralis_live_app_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut app = NativeAuralisApp::new(&tmp).expect("NativeAuralisApp::new");
+        assert_eq!(app.track_count(), 0);
+        app.search.text = url;
+        app.handle_event(UiEvent::StartDownload);
+
+        let ok = pump_until(&mut app, Duration::from_secs(300), |app| {
+            app.track_count() >= 1 && app.status_banner().contains("library scan complete")
+        });
+        let banner = app.status_banner().to_string();
+        let downloads_dir = tmp.join("downloads");
+        let files: Vec<_> = std::fs::read_dir(&downloads_dir)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .map(|e| (e.file_name(), e.metadata().map(|m| m.len()).unwrap_or(0)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            ok,
+            "native download should complete and scan into SQLite; banner={banner:?} tracks={} files={files:?}",
+            app.track_count()
+        );
+        let tracks = app
+            .rt
+            .block_on(app.track_repo.find_all(TrackFilter::default()))
+            .expect("load tracks");
+        assert_eq!(tracks.len(), 1);
+        assert!(
+            tracks[0].title.to_lowercase().contains("zoo") || !tracks[0].title.is_empty(),
+            "ingested track must have metadata: {:?}",
+            tracks[0]
+        );
+        assert!(
+            std::path::Path::new(&tracks[0].file_path).exists(),
+            "ingested track file must exist on disk: {}",
+            tracks[0].file_path
         );
 
         let _ = std::fs::remove_dir_all(&tmp);

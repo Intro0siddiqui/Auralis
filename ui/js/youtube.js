@@ -17,6 +17,24 @@
  * Native HTTP fetch bridge that delegates requests to Rust's reqwest client
  * when running inside Tauri, completely bypassing Android WebView CORS restrictions.
  */
+/**
+ * Encode binary bodies as base64 for the Rust bridge (which decodes with the
+ * `base64` crate). Chunked to avoid call-stack limits on large buffers.
+ */
+function btoaBytes(bytes) {
+    let binary = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+        const end = Math.min(i + CHUNK, bytes.length);
+        for (let j = i; j < end; j++) binary += String.fromCharCode(bytes[j]);
+    }
+    return btoa(binary);
+}
+
+function bytesToText(bytes) {
+    return new TextDecoder().decode(bytes);
+}
+
 async function nativeFetch(input, init = {}) {
     let url = typeof input === 'string' ? input : (input?.url || String(input));
     let method = init?.method || input?.method || 'GET';
@@ -43,12 +61,17 @@ async function nativeFetch(input, init = {}) {
     if (init?.headers) extractHeaders(init.headers);
 
     let body = null;
+    let bodyBase64 = null;
     if (init?.body !== undefined && init?.body !== null) {
         const rawBody = init.body;
         if (typeof rawBody === 'string') {
             body = rawBody;
-        } else if (rawBody instanceof Uint8Array || rawBody instanceof ArrayBuffer) {
-            body = new TextDecoder().decode(rawBody);
+        } else if (rawBody instanceof Uint8Array) {
+            bodyBase64 = btoaBytes(rawBody);
+        } else if (rawBody instanceof ArrayBuffer) {
+            bodyBase64 = btoaBytes(new Uint8Array(rawBody));
+        } else if (ArrayBuffer.isView(rawBody)) {
+            bodyBase64 = btoaBytes(new Uint8Array(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength));
         } else if (typeof rawBody === 'object' && typeof rawBody.text === 'function') {
             try { body = await rawBody.text(); } catch (_) { body = String(rawBody); }
         } else if (typeof rawBody === 'object') {
@@ -65,7 +88,7 @@ async function nativeFetch(input, init = {}) {
         if (typeof rawBody === 'string') {
             body = rawBody;
         } else if (rawBody instanceof Uint8Array || rawBody instanceof ArrayBuffer) {
-            body = new TextDecoder().decode(rawBody);
+            bodyBase64 = btoaBytes(new Uint8Array(rawBody instanceof ArrayBuffer ? rawBody : rawBody));
         }
     }
 
@@ -77,11 +100,21 @@ async function nativeFetch(input, init = {}) {
             window.Auralis?.bridge?.invoke;
 
         if (typeof invoke === 'function') {
-            const resp = await invoke('http_fetch', {
-                request: { url, method, headers: cleanHeaders, body }
-            });
+            const request = { url, method, headers: cleanHeaders };
+            if (bodyBase64) request.body_base64 = bodyBase64;
+            else if (body) request.body = body;
+            const resp = await invoke('http_fetch', { request });
 
-            return new Response(resp.body, {
+            let bytes = null;
+            if (resp && typeof resp.body_base64 === 'string' && resp.body_base64) {
+                const bin = atob(resp.body_base64);
+                bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xff;
+            } else if (typeof resp?.body === 'string') {
+                bytes = new TextEncoder().encode(resp.body);
+            }
+
+            return new Response(bytes, {
                 status: resp.status,
                 statusText: resp.status_text,
                 headers: new Headers(resp.headers),
@@ -131,6 +164,113 @@ function scoreFormat(fmt) {
     if (mime.includes('mp4') && !mime.includes('video')) return 2;
     if (mime.includes('m4a')) return 2;
     return 1;
+}
+
+
+/**
+ * Numeric client names as they appear on the SABR wire (video_streaming
+ * ClientInfo.client_name). From the vendored youtubei 4.0.3 client-name enum.
+ */
+const NUMERIC_CLIENT_NAMES = {
+    IOS: 5, WEB: 1, MWEB: 2, WEB_KIDS: 76, WEB_REMIX: 67, ANDROID: 3,
+    ANDROID_CREATOR: 14, ANDROID_MUSIC: 21, ANDROID_VR: 28, VISIONOS: 101,
+    TVHTML5: 7, TVHTML5_SIMPLY: 74, TVHTML5_SIMPLY_EMBEDDED_PLAYER: 85,
+    WEB_EMBEDDED_PLAYER: 56, WEB_CREATOR: 62,
+};
+
+/**
+ * One format row → the plain-JSON shape the vendored googlevideo
+ * `SabrStream` expects (mapped by `toSabrFormat` in sabr_download.js).
+ * Works on both the actions.execute path's plain rows and the getInfo
+ * path's FormatStream instances (snake_case fields).
+ */
+function buildSabrFormatRow(f) {
+    if (!f) return null;
+    const lm = f.last_modified_ms ?? f.lastModified ?? f.last_modified;
+    const lastModified = lm instanceof Date ? lm.getTime() : (Number(lm) || 0);
+    const audioTrackId = f.audioTrackId ?? f.audio_track?.id ?? f.audioTrack?.id ?? undefined;
+    return {
+        itag: f.itag,
+        lastModified: Number.isFinite(lastModified) ? lastModified : 0,
+        xtags: f.xtags || undefined,
+        mime_type: f.mime_type || f.mimeType || '',
+        bitrate: f.bitrate || 0,
+        width: f.width,
+        height: f.height,
+        audio_track_id: audioTrackId,
+        approx_duration_ms: Number(f.approx_duration_ms ?? f.approxDurationMs) || 0,
+        content_length: Number(f.content_length ?? f.contentLength) || 0,
+        is_drc: !!(f.is_drc ?? f.isDrc),
+    };
+}
+
+/**
+ * ClientInfo for the SABR ABR request. Derived from the session's own context
+ * where it is available; the wire number comes from the winning client.
+ * Falls back to the probe-verified ANDROID-ish shape otherwise.
+ */
+function buildClientInfo(client, opts, winningClient) {
+    const ctx = client?.session?.context?.client || {};
+    const name = String(winningClient || ctx.clientName || 'ANDROID').toUpperCase();
+    const clientName = NUMERIC_CLIENT_NAMES[name] ?? 3;
+    const screenW = ctx.screenWidthPoints ?? ctx.windowWidthPoints ?? 0;
+    const screenH = ctx.screenHeightPoints ?? ctx.windowHeightPoints ?? 0;
+    return {
+        deviceMake: ctx.deviceMake || '',
+        deviceModel: ctx.deviceModel || '',
+        clientName,
+        clientVersion: ctx.clientVersion || String(ctx.clientName || ''),
+        osName: ctx.osName || '',
+        osVersion: ctx.osVersion || '',
+        acceptLanguage: ctx.hl || opts?.hl || 'en',
+        acceptRegion: ctx.gl || opts?.gl || 'US',
+        screenWidthPoints: screenW,
+        screenHeightPoints: screenH,
+        screenPixelDensity: ctx.screenPixelDensity || 0,
+        clientFormFactor: 2,
+        windowWidthPoints: screenW,
+        windowHeightPoints: screenH,
+        screenDensityFloat: ctx.screenDensityFloat || 0,
+        utcOffsetMinutes: String(ctx.utcOffsetMinutes ?? '0'),
+        timeZone: ctx.timeZone || 'UTC',
+        chipset: ctx.chipset || '',
+        androidSdkVersion: ctx.androidSdkVersion || 36,
+        gmscoreVersionCode: ctx.gmscoreVersionCode || 0,
+    };
+}
+
+/**
+ * Build the opaque SABR config the Rust downloader passes to
+ * `sabr_download.js` via the QuickJS entry's `sabr` action.
+ *
+ * Returns null when the payload carries no SABR metadata (the direct-URL
+ * path is the intended one for those tracks).
+ */
+function buildSabrConfig(info, client, winningClient, opts, tokenIsWebBound) {
+    const sd = info?.streaming_data || {};
+    const serverAbr = sd.server_abr_streaming_url || info?.server_abr_streaming_url || null;
+    const uws = info?.player_config?.media_common_config?.media_ustreamer_request_config?.video_playback_ustreamer_config || null;
+    if (!serverAbr || !uws) return null;
+    const formats = [...(sd.adaptive_formats || []), ...(sd.formats || [])]
+        .filter((f) => f)
+        .map(buildSabrFormatRow)
+        .filter((f) => f && f.itag !== undefined && f.itag !== null);
+    const audioFmts = formats.filter((f) => String(f.mime_type).startsWith('audio/'));
+    if (!audioFmts.length) return null;
+    // Only a caller-supplied token passes through — minted (web-family) tokens
+    // are invalid on the SABR request for non-web clients, same rule as the
+    // pot_scope CDN path.
+    const userToken = !tokenIsWebBound ? (opts?.poToken || opts?.po_token || null) : null;
+    return {
+        server_abr_streaming_url: serverAbr,
+        video_playback_ustreamer_config: uws,
+        client: winningClient || null,
+        client_info: buildClientInfo(client, opts, winningClient),
+        formats,
+        audio_itag: (audioFmts.find((f) => f.itag === 140 && !f.is_drc) || audioFmts[0])?.itag ?? null,
+        po_token: userToken,
+        visitor_data: opts?.visitorData || opts?.visitor_data || null,
+    };
 }
 
 /**
@@ -718,6 +858,7 @@ class YouTubeResolver {
                     clientReport.push(entry);
                     try {
                         const raw = await client.actions.execute('/player', { videoId, client: cl });
+                        const serverAbrUrl = (r) => r?.data?.streamingData?.serverAbrStreamingUrl || r?.streamingData?.serverAbrStreamingUrl || null;
                         const st = raw?.data?.playabilityStatus?.status;
                         const sd = raw?.data?.streamingData;
                         const totalFormats = (sd?.adaptiveFormats?.length || 0) + (sd?.formats?.length || 0);
@@ -789,6 +930,7 @@ class YouTubeResolver {
                                 content_length: f.contentLength ? parseInt(f.contentLength, 10) : undefined,
                             }));
                             const vd = raw?.data?.videoDetails || {};
+                            const uws = raw?.data?.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig?.videoPlaybackUstreamerConfig || null;
                             const parsed = {
                                 basic_info: {
                                     id: videoId,
@@ -801,7 +943,15 @@ class YouTubeResolver {
                                 streaming_data: {
                                     adaptive_formats: adapt,
                                     formats: fmts,
+                                    server_abr_streaming_url: raw?.data?.streamingData?.serverAbrStreamingUrl || null,
                                 },
+                                player_config: uws ? {
+                                    media_common_config: {
+                                        media_ustreamer_request_config: {
+                                            video_playback_ustreamer_config: uws,
+                                        },
+                                    },
+                                } : undefined,
                             };
                             if (hasDirectOrDecipherableAudio(parsed)) {
                                 entry.ok = true;
@@ -818,6 +968,17 @@ class YouTubeResolver {
                                 entry.reason = 'legacy-progressive';
                                 console.log(`[YouTubeResolver] actions.execute('${cl}') SABR-only fallback: using legacy progressive formats`);
                                 await new Promise((resolve) => setTimeout(resolve, LEGACY_RESULT_DELAY_MS));
+                                return { info: parsed, winningClient: cl, report: entry };
+                            }
+                            // SABR-only payload: no direct CDN url, but the
+                            // server handed us an ABR-streaming endpoint and
+                            // ustreamer config. This is a viable payload —
+                            // return it and let the final !streamUrl branch
+                            // route to the SABR downloader.
+                            if (serverAbrUrl(raw) && raw?.data?.playerConfig) {
+                                entry.ok = true;
+                                entry.reason = 'sabr-only';
+                                console.log(`[YouTubeResolver] actions.execute('${cl}') SABR-only: returning metadata for SABR download`);
                                 return { info: parsed, winningClient: cl, report: entry };
                             }
                             entry.reason = entry.reason || 'no-usable-audio';
@@ -908,6 +1069,17 @@ class YouTubeResolver {
                                     entry.reason = 'legacy-progressive';
                                     console.log(`[YouTubeResolver] getInfo('${cl}') SABR-only fallback: using legacy progressive formats`);
                                     await new Promise((resolve) => setTimeout(resolve, LEGACY_RESULT_DELAY_MS));
+                                    return { info: res, winningClient: cl, report: entry };
+                                }
+                                // SABR-only payload: no direct CDN url, but the
+                                // server handed us an ABR-streaming endpoint and
+                                // ustreamer config. This is a viable payload —
+                                // return it and let the final !streamUrl branch
+                                // route to the SABR downloader.
+                                if (res.streaming_data?.server_abr_streaming_url && res.player_config) {
+                                    entry.ok = true;
+                                    entry.reason = 'sabr-only';
+                                    console.log(`[YouTubeResolver] getInfo('${cl}') SABR-only: returning metadata for SABR download`);
                                     return { info: res, winningClient: cl, report: entry };
                                 }
                                 entry.reason = 'no-usable-audio';
@@ -1266,6 +1438,12 @@ class YouTubeResolver {
             } catch (_) {}
         }
 
+        // Expose retry metadata so downloads.js/core.js can auto-retry on 403 with next orderedClient
+        // Use effectiveOrderedClients (respects excludeClient/forceClient) for retry rotation
+        const _ord = (typeof effectiveOrderedClients !== 'undefined' ? effectiveOrderedClients : orderedClients);
+        const winIdx = _ord.indexOf(winningClient);
+        const retryClients = winIdx >= 0 ? _ord.slice(winIdx + 1) : _ord.filter((c) => c !== winningClient);
+
         // A PO token is *platform-bound* — see modules/pot_scope.js. Attaching
         // the BotGuard/WEB token we mint to an `ios`/`android`/`android_vr` URL
         // makes googlevideo answer 403 at byte 0, because the client-matched UA
@@ -1291,7 +1469,15 @@ class YouTubeResolver {
             }
         }
 
+        // SABR fallback: audio-only adaptive formats have no CDN url — the
+        // server handed us an ABR-streaming endpoint instead. This branch is
+        // taken after the normal direct-URL path failed, so no stream_url is
+        // available to hand back.
+        let sabrCfg = null;
         if (!streamUrl) {
+            sabrCfg = buildSabrConfig(info, client, winningClient, opts, tokenIsWebBound);
+        }
+        if (!streamUrl && !sabrCfg) {
             const diag = `Unable to extract playable audio URL for ${videoId}: fmt keys=${fmt ? Object.keys(fmt).join(',') : 'no fmt'} url=${fmt?.url?'has url':''} cipher=${fmt?.signature_cipher||fmt?.cipher?'has cipher':''} decipher=${typeof fmt?.decipher} (winningClient=${winningClient}) — check that headers/UA match and n/s decipher succeeded; see logs above.`;
             console.error(`DIAGNOSTIC no_stream_url ${diag}`);
             throw throwWithDiag(new Error(diag));
@@ -1354,11 +1540,41 @@ class YouTubeResolver {
             }
         } catch (_) {}
 
-        // Expose retry metadata so downloads.js/core.js can auto-retry on 403 with next orderedClient
-        // Use effectiveOrderedClients (respects excludeClient/forceClient) for retry rotation
-        const _ord = (typeof effectiveOrderedClients !== 'undefined' ? effectiveOrderedClients : orderedClients);
-        const winIdx = _ord.indexOf(winningClient);
-        const retryClients = winIdx >= 0 ? _ord.slice(winIdx + 1) : _ord.filter((c) => c !== winningClient);
+        if (!streamUrl && sabrCfg) {
+            console.log(`[YouTubeResolver] No direct URL for ${videoId} (winningClient=${winningClient}) — using SABR instead (audio_itag=${sabrCfg.audio_itag ?? '?'})`);
+            return {
+                kind: 'sabr',
+                sabr: sabrCfg,
+                title,
+                ext: 'm4a',
+                total_bytes: null,
+                duration: durationSecs || undefined,
+                duration_secs: durationSecs || undefined,
+                expected_duration_secs: durationSecs || undefined,
+                thumbnail: thumb,
+                platform: 'youtube',
+                headers,
+                client: winningClient,
+                winningClient,
+                orderedClients: [..._ord],
+                retryClients,
+                sabrFallback: true,
+                selection: {
+                    itag: sabrCfg.audio_itag ?? null,
+                    mime: 'audio/mp4',
+                    ext: 'm4a',
+                    hasVideo: false,
+                    audioOnly: true,
+                    legacyProgressive: false,
+                },
+                client_report: clientReport,
+                client_report_text: formatClientReport(clientReport),
+                ...mintExtras(),
+                videoId,
+                originalUrl: url,
+                resolveOpts: { ...opts },
+            };
+        }
 
         return {
             kind: 'track',

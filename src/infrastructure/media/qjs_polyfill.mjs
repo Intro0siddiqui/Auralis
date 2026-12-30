@@ -219,16 +219,100 @@ if (typeof g.AbortController === 'undefined') {
 if (typeof g.Response === 'undefined') {
   g.Response = class Response {
     constructor(body = '', init = {}) {
-      this._body = body == null ? '' : String(body);
+      // Binary-safe: SABR (vendored googlevideo) reads UMP bodies as bytes
+      // via `response.body.getReader()`. String bodies keep the old path.
+      if (body instanceof Uint8Array) {
+        this._bytes = body;
+        this._body = null;
+      } else if (body instanceof ArrayBuffer) {
+        this._bytes = new Uint8Array(body);
+        this._body = null;
+      } else {
+        this._body = body == null ? '' : String(body);
+        this._bytes = null;
+      }
       this.status = init.status ?? 200;
       this.statusText = init.statusText ?? '';
       this.ok = this.status >= 200 && this.status < 300;
       this.headers = init.headers instanceof g.Headers ? init.headers : new g.Headers(init.headers || {});
     }
-    async text() { return this._body; }
-    async json() { return JSON.parse(this._body); }
-    async arrayBuffer() { return new g.TextEncoder().encode(this._body).buffer; }
-    clone() { return new g.Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers }); }
+    _encode() {
+      return this._bytes || new g.TextEncoder().encode(this._body);
+    }
+    get body() {
+      const bytes = this._encode();
+      let sent = false;
+      return {
+        getReader: () => ({
+          read: async () => {
+            if (sent) return { done: true, value: undefined };
+            sent = true;
+            return { done: false, value: bytes };
+          },
+          cancel: async () => { sent = true; },
+        }),
+      };
+    }
+    async text() { return this._bytes ? new g.TextDecoder().decode(this._bytes) : this._body; }
+    async json() { return JSON.parse(await this.text()); }
+    async arrayBuffer() { return this._encode().buffer; }
+    clone() { return new g.Response(this._bytes || this._body, { status: this.status, statusText: this.statusText, headers: this.headers }); }
+  };
+}
+
+if (typeof g.ReadableStream === 'undefined') {
+  // Minimal queue-based shim: enough for the vendored SabrStream, which
+  // captures the controller in `start()` and enqueues media chunks while
+  // our wrapper concurrently drains via `getReader()`.
+  g.ReadableStream = class ReadableStream {
+    constructor(underlying = {}) {
+      this._queue = [];
+      this._waiters = [];
+      this._closed = false;
+      this._error = null;
+      const self = this;
+      const controller = {
+        enqueue(chunk) {
+          if (self._closed || self._error) return;
+          const w = self._waiters.shift();
+          if (w) w.resolve({ done: false, value: chunk });
+          else self._queue.push(chunk);
+        },
+        error(err) {
+          self._error = err;
+          self._drain();
+        },
+        close() {
+          self._closed = true;
+          self._drain();
+        },
+      };
+      this._controller = controller;
+      if (underlying && typeof underlying.start === 'function') underlying.start(controller);
+    }
+    _drain() {
+      while (this._waiters.length) {
+        const w = this._waiters.shift();
+        if (this._queue.length) w.resolve({ done: false, value: this._queue.shift() });
+        else if (this._error) w.reject(this._error);
+        else if (this._closed) w.resolve({ done: true, value: undefined });
+        else { this._waiters.unshift(w); break; }
+      }
+    }
+    getReader() {
+      const self = this;
+      return {
+        read() {
+          return new Promise((resolve, reject) => {
+            if (self._queue.length) { resolve({ done: false, value: self._queue.shift() }); return; }
+            if (self._error) { reject(self._error); return; }
+            if (self._closed) { resolve({ done: true, value: undefined }); return; }
+            self._waiters.push({ resolve, reject });
+          });
+        },
+        cancel: async () => { self._closed = true; self._drain(); },
+      };
+    }
   };
 }
 
@@ -275,6 +359,17 @@ if (typeof g.Intl === 'undefined') {
 }
 
 if (typeof g.__rust_http_fetch === 'function') {
+  // Binary-safe request encoding: Uint8Array/ArrayBuffer/typed-array bodies
+  // ride as base64 (the Rust bridge decodes them with the `base64` crate).
+  const btoaBytes = (bytes) => {
+    let binary = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      const end = Math.min(i + CHUNK, bytes.length);
+      for (let j = i; j < end; j++) binary += String.fromCharCode(bytes[j]);
+    }
+    return g.btoa(binary);
+  };
   const rustInvoke = async (cmd, args = {}) => {
     if (cmd === 'http_fetch') {
       const raw = g.__rust_http_fetch(JSON.stringify(args.request || args));
@@ -288,16 +383,42 @@ if (typeof g.__rust_http_fetch === 'function') {
   g.Auralis.bridge = { invoke: rustInvoke };
   if (typeof g.fetch === 'undefined') {
     g.fetch = async (input, init = {}) => {
-      const url = typeof input === 'string' ? input : (input?.url || String(input));
+      const url = typeof input === 'string' ? input : (input?.url || input?.href || String(input));
       const method = init?.method || input?.method || 'GET';
       const headers = {};
       if (init?.headers) {
-        if (typeof init.headers.forEach === 'function') init.headers.forEach((v, k) => { headers[k] = v; });
+        if (typeof init.headers.forEach === 'function') init.headers.forEach((v, k) => { if (v != null) headers[k] = v; });
         else Object.assign(headers, init.headers);
       }
-      const body = init?.body != null ? (typeof init.body === 'string' ? init.body : String(init.body)) : null;
-      const resp = await rustInvoke('http_fetch', { request: { url, method, headers, body } });
-      return new g.Response(resp.body, { status: resp.status, statusText: resp.status_text, headers: resp.headers });
+      const body = init?.body;
+      let bodyBase64 = null;
+      let bodyUtf8 = null;
+      if (body != null) {
+        if (typeof body === 'string') {
+          bodyUtf8 = body;
+        } else if (body instanceof Uint8Array) {
+          bodyBase64 = btoaBytes(body);
+        } else if (body instanceof ArrayBuffer) {
+          bodyBase64 = btoaBytes(new Uint8Array(body));
+        } else if (body && typeof body === 'object' && body.buffer !== undefined) {
+          bodyBase64 = btoaBytes(new Uint8Array(body.buffer, body.byteOffset || 0, body.byteLength));
+        } else {
+          bodyUtf8 = String(body);
+        }
+      }
+      const request = { url, method, headers };
+      if (bodyBase64) request.body_base64 = bodyBase64;
+      else if (bodyUtf8) request.body = bodyUtf8;
+      const resp = await rustInvoke('http_fetch', { request });
+      let bytes = null;
+      if (resp.body_base64) {
+        const bin = g.atob(resp.body_base64);
+        bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xff;
+      } else if (typeof resp.body === 'string') {
+        bytes = new g.TextEncoder().encode(resp.body);
+      }
+      return new g.Response(bytes || (resp.body != null ? resp.body : ''), { status: resp.status, statusText: resp.status_text, headers: resp.headers });
     };
   }
 }

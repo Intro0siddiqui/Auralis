@@ -157,10 +157,14 @@ fn configure_zgraphics_link() {
     lib_candidates.push(manifest_dir.join("../z-graphics/zig-out/lib"));
 
     let found_lib_dir = lib_candidates.into_iter().find(|dir| {
-        dir.join("libzgraphics.a").exists() || dir.join("libz-graphics.a").exists()
-            || dir.join("libzgraphics.so").exists() || dir.join("libz-graphics.so").exists()
-            || dir.join("libzgraphics.dylib").exists() || dir.join("libz-graphics.dylib").exists()
-            || dir.join("zgraphics.lib").exists() || dir.join("z-graphics.lib").exists()
+        dir.join("libzgraphics.a").exists()
+            || dir.join("libz-graphics.a").exists()
+            || dir.join("libzgraphics.so").exists()
+            || dir.join("libz-graphics.so").exists()
+            || dir.join("libzgraphics.dylib").exists()
+            || dir.join("libz-graphics.dylib").exists()
+            || dir.join("zgraphics.lib").exists()
+            || dir.join("z-graphics.lib").exists()
     });
 
     if let Some(lib_dir) = found_lib_dir {

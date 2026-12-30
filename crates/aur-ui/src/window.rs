@@ -478,6 +478,7 @@ impl ZgWindowRunner {
 
     /// Replaces the underlying `ANativeWindow` surface and updates stored
     /// dimensions when the replacement succeeds.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn replace_native_window(
         &mut self,
         new_window: *mut c_void,

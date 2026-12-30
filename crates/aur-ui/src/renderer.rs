@@ -293,6 +293,7 @@ pub struct ZGraphicsBackend {
 #[cfg(feature = "link-zgraphics")]
 impl ZGraphicsBackend {
     /// Creates a backend bound to an existing `surface` and `ui_sdf` `pipeline`.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn new(
         surface: crate::zgraphics_abi::ZgHandle,
         pipeline: crate::zgraphics_abi::ZgPipeline,
@@ -407,7 +408,7 @@ impl RenderBackend for ZGraphicsBackend {
         use crate::zgraphics_abi::ZG_UploadBuffer;
         use std::ffi::c_void;
 
-        let byte_len = vertices.len() * std::mem::size_of::<UiSdfVertex>();
+        let byte_len = std::mem::size_of_val(vertices);
         self.ensure_vertex_capacity(byte_len)?;
         let ok = unsafe {
             ZG_UploadBuffer(

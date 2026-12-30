@@ -1164,6 +1164,7 @@ impl UiFrame {
     }
 
     /// Utility for emitting an explicit Mode `3.0` soft shadow quad.
+    #[allow(clippy::too_many_arguments)]
     pub fn push_shadow_quad(
         out: &mut BatchOutput,
         scissor: Scissor,

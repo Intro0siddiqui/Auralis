@@ -42,11 +42,11 @@ fn downmix_to_stereo(samples: &[f32], channels: usize, out: &mut Vec<f32>) {
             // R = (FR + 0.7071*Center + 0.7071*SR + 0.5*LFE) * norm
             let frames = samples.len() / 6;
             out.reserve(frames * 2);
-            const COEF_C: f32 = 0.7071;
-            const COEF_S: f32 = 0.7071;
+            const COEF_C: f32 = std::f32::consts::FRAC_1_SQRT_2;
+            const COEF_S: f32 = std::f32::consts::FRAC_1_SQRT_2;
             const COEF_LFE: f32 = 0.5;
             const NORM: f32 = 1.0 / (1.0 + COEF_C + COEF_S + COEF_LFE * 0.5);
-            for chunk in samples.chunks_exact(6) {
+            for chunk in samples.as_chunks::<6>().0 {
                 let fl = chunk[0];
                 let fr = chunk[1];
                 let fc = chunk[2];

@@ -26,6 +26,7 @@ use super::android_downloads::publish_to_downloads;
 use super::completeness::verify_decoded_duration;
 use super::forensics::{inspect_container, inspect_content, ContainerFacts, ContentFacts, Verdict};
 use crate::domain::models::{AudioFormat, DownloadProgress, DownloadStatus};
+use base64::Engine as _;
 use chrono::Utc;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -67,6 +68,9 @@ pub struct StreamDownload {
     pub headers: Option<HashMap<String, String>>,
     /// Expected duration in seconds if known up-front from metadata.
     pub expected_duration_secs: Option<u32>,
+    /// Opaque SABR config from the JS resolver (kind == "sabr"). `None` for
+    /// the regular HTTP path.
+    pub sabr: Option<serde_json::Value>,
 }
 
 /// Per-job bookkeeping required to (re)start and resume a download.
@@ -100,6 +104,9 @@ struct DownloadJob {
     total_bytes: Option<u64>,
     format: AudioFormat,
     ext: String,
+    /// Opaque SABR config from the JS resolver (kind == "sabr"). `None` for
+    /// the regular HTTP path.
+    sabr: Option<serde_json::Value>,
 }
 
 /// Streams a resolved audio URL to disk with progress tracking.
@@ -284,7 +291,10 @@ impl Downloader {
         );
         debug!(url = %req.stream_url, headers = ?req.headers, "Download request headers");
 
-        if !req.stream_url.starts_with("https://") && !req.stream_url.starts_with("http://") {
+        if req.sabr.is_none()
+            && !req.stream_url.starts_with("https://")
+            && !req.stream_url.starts_with("http://")
+        {
             warn!(url = %req.stream_url, "Rejected non-http(s) URL");
             return Err(DownloaderError::InvalidUrl(req.stream_url));
         }
@@ -354,6 +364,7 @@ impl Downloader {
                     total_bytes: req.total_bytes,
                     format: req.format,
                     ext,
+                    sabr: req.sabr,
                 },
             );
         }
@@ -471,7 +482,7 @@ impl Downloader {
         let mut total_bytes: Option<u64> = job
             .total_bytes
             .or_else(|| extract_url_param_u64(&request_url, "clen"));
-        let expected_duration_secs: Option<u32> = job
+        let mut expected_duration_secs: Option<u32> = job
             .expected_duration_secs
             .or_else(|| extract_url_param_f64(&job.stream_url, "dur").map(|d| d.round() as u32));
         let mut current_downloaded: u64 = initial_start_byte;
@@ -483,10 +494,102 @@ impl Downloader {
             }
         }
 
+        // SABR path: the JS resolver (vendored googlevideo `SabrStream`
+        // through the QuickJS bridge) produces the complete audio. Write
+        // the chunks to the staging file; the HTTP range loop below is
+        // skipped (it breaks immediately) and the shared validation/
+        // commit tail runs for both paths.
+        if let Some(cfg) = &job.sabr {
+            let cfg = cfg.clone();
+            let resp = crate::infrastructure::media::qjs_resolver::run_sabr_download(cfg.clone())
+                .await
+                .map_err(|e| {
+                    DownloaderError::DownloadFailed(format!("SABR download failed: {e}"))
+                })?;
+            if !resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let msg = resp
+                    .get("error")
+                    .and_then(|e| e.get("message"))
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("SABR download failed")
+                    .to_string();
+                return Err(DownloaderError::DownloadFailed(msg));
+            }
+            let value = resp.get("value").cloned().ok_or_else(|| {
+                DownloaderError::DownloadFailed("SABR download returned no value".to_string())
+            })?;
+            // Seed the completion accounting from the JS result: the total
+            // byte count comes from `bytes`, and the expected duration (if
+            // the result omits it) from the SABR config's audio format.
+            if let Some(bytes) = value.get("bytes").and_then(|v| v.as_u64()) {
+                total_bytes = Some(bytes);
+            }
+            if expected_duration_secs.is_none() {
+                let audio_itag = value.get("audio_itag").and_then(|v| v.as_u64());
+                if let Some(formats) = cfg.get("formats").and_then(|v| v.as_array()) {
+                    for f in formats {
+                        if f.get("itag").and_then(|v| v.as_u64()) == audio_itag {
+                            if let Some(ms) = f.get("approx_duration_ms").and_then(|v| v.as_u64()) {
+                                if ms > 0 {
+                                    expected_duration_secs = Some((ms / 1000) as u32);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            end_reason = "sabr-complete";
+            if let Some(chunks) = value.get("chunks_base64").and_then(|v| v.as_array()) {
+                let mut file = tokio::fs::OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(true)
+                    .open(&job.staging_path)
+                    .await
+                    .map_err(DownloaderError::IoError)?;
+                for chunk in chunks {
+                    let s = chunk.as_str().ok_or_else(|| {
+                        DownloaderError::DownloadFailed("SABR chunk is not a string".to_string())
+                    })?;
+                    let b = base64::engine::general_purpose::STANDARD
+                        .decode(s)
+                        .map_err(|e| {
+                            DownloaderError::DownloadFailed(format!(
+                                "SABR chunk is not valid base64: {e}"
+                            ))
+                        })?;
+                    file.write_all(&b).await.map_err(DownloaderError::IoError)?;
+                }
+                let _ = file.flush().await;
+            }
+            // Surface the SABR bytes in the progress map.
+            {
+                let mut guard = active.write().await;
+                if let Some(state) = guard.get_mut(&id) {
+                    state.status = DownloadStatus::Downloading;
+                    if let Some(t) = total_bytes {
+                        state.total_bytes = Some(t);
+                    }
+                    state.downloaded_bytes = total_bytes.unwrap_or(0);
+                    if let Some(t) = total_bytes {
+                        if t > 0 {
+                            state.progress = 1.0;
+                        }
+                    }
+                    state.updated_at = Utc::now();
+                }
+            }
+        }
         let overall_start = Instant::now();
         let mut chunk_iteration: usize = 0;
 
         loop {
+            // The SABR path produced its bytes above; there is no HTTP
+            // range to fetch.
+            if job.sabr.is_some() {
+                break;
+            }
             chunk_iteration += 1;
 
             // An advertised length of zero describes no object, so no byte
@@ -704,16 +807,23 @@ impl Downloader {
                     Ok(Err(e)) => format!("(failed to read body: {e})"),
                     Err(_) => "(body read timed out)".to_string(),
                 };
+                let host_lower = host.to_ascii_lowercase();
+                let is_googlevideo =
+                    host_lower == "googlevideo.com" || host_lower.ends_with(".googlevideo.com");
                 let hint = match status.as_u16() {
-                    // No host named here on purpose. A previous version hardcoded
+                    // No specific host named here on purpose. A previous version hardcoded
                     // `rr1---sn-gwpa-cived`, and the device report of 2026-09-29 showed
                     // why that is actively harmful: the refusing host was
                     // `rr1---sn-gwpa-cive7`, printed a few characters earlier in the same
                     // message. Two different hosts in one error sends whoever reads it
                     // after an edge that never refused us. The real host is already in
                     // the message prefix.
-                    403 => " — 403 Forbidden: googlevideo rejected UA/Referer/Origin/PO-token or the URL expired",
-                    404 => " — 404: URL expired or invalid (re-resolve the video)",
+                    403 if is_googlevideo => {
+                        " — 403 Forbidden: googlevideo rejected UA/Referer/Origin/PO-token or the URL expired"
+                    }
+                    404 if is_googlevideo => " — 404: URL expired or invalid (re-resolve the video)",
+                    403 => " — 403 Forbidden",
+                    404 => " — 404 Not Found",
                     416 => " — 416 Range Not Satisfiable: resume offset beyond file size",
                     429 => " — 429 Too Many Requests: rate-limited, retry later",
                     500..=599 => " — server error, retry later",
@@ -970,6 +1080,9 @@ impl Downloader {
             }
         }
 
+        // The range top-up only applies to the HTTP path; the SABR path
+        // has no HTTP URL to top up from.
+        let allow_topup = job.sabr.is_none();
         // ---- Completeness gate -------------------------------------------------
         // A decodable container header is NOT proof that the audio bytes
         // arrived: YouTube's m4a carries the full duration in its front `moov`
@@ -1131,7 +1244,7 @@ impl Downloader {
                     content = %latest.content.summary(),
                     "Container and decoded audio both cover the full track - keeping the file despite the decoder's short verdict"
                 );
-            } else {
+            } else if allow_topup {
                 use super::range_topup::{url_param_str, MAX_TOPUP_ROUNDS, TOPUP_CHUNK_BYTES};
                 let mut topup_log: Vec<String> = Vec::new();
                 let mut last_topup_error: Option<String> = None;
@@ -1255,6 +1368,26 @@ impl Downloader {
                          bytes after the window: {topup_summary}]"
                     )));
                 }
+            } else {
+                let have_now = tokio::fs::metadata(&job.staging_path)
+                    .await
+                    .map(|m| m.len())
+                    .unwrap_or(staged_bytes);
+                error!(
+                    download_id = %id,
+                    error = %truncation,
+                    downloaded = have_now,
+                    total = ?total_bytes,
+                    expected_duration = ?expected_duration_secs,
+                    end_reason = %end_reason,
+                    host = %host,
+                    "Refusing to save a short download (no range top-up available for this path)"
+                );
+                cleanup_staging_file(&job.staging_path).await;
+                return Err(DownloaderError::DownloadFailed(format!(
+                    "{truncation} received {have_now} of {} bytes; no range top-up available for this download path",
+                    total_bytes.unwrap_or(0)
+                )));
             }
         }
 

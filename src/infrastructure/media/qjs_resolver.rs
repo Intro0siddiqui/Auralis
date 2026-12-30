@@ -5,6 +5,8 @@
 //! single shared connection-pooled `reqwest::Client` with strict HTTPS + SSRF
 //! egress guards.
 
+#[cfg(feature = "quickjs-resolver")]
+use base64::Engine as _;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -254,6 +256,10 @@ pub struct ResolvedTrack {
     pub duration_secs: Option<u32>,
     #[serde(default)]
     pub client: Option<String>,
+    /// Opaque SABR config from the JS resolver (kind == "sabr"). `None` for
+    /// the regular HTTP path.
+    #[serde(default)]
+    pub sabr: Option<serde_json::Value>,
 }
 
 /// Resolve a YouTube page URL into a direct audio stream payload using the
@@ -265,11 +271,19 @@ pub async fn resolve_youtube_url(
 ) -> Result<ResolvedTrack, String> {
     let raw = resolve_youtube_json(url, opts).await?;
     let kind = raw.get("kind").and_then(|v| v.as_str());
-    if kind.is_some() && kind != Some("track") {
-        return Err(format!(
-            "Resolved URL is not a single track (kind={})",
-            kind.unwrap_or("unknown")
-        ));
+    if let Some(k) = kind {
+        if k != "track" && k != "sabr" {
+            return Err(format!("Resolved URL is not a single track (kind={})", k));
+        }
+    }
+
+    let is_sabr = matches!(kind, Some("sabr"));
+    // A SABR payload has no direct stream URL: the transfer is driven by
+    // the opaque `sabr` config. The downloader's http(s) URL check is
+    // bypassed when `sabr` is set.
+    let mut raw = raw;
+    if is_sabr && raw.get("stream_url").is_none() {
+        raw["stream_url"] = serde_json::json!("sabr://sabr");
     }
     let mut track = serde_json::from_value::<ResolvedTrack>(raw)
         .map_err(|e| format!("Failed to deserialize resolved track: {e}"))?;
@@ -334,6 +348,23 @@ pub async fn get_youtube_playlist(
     .await
 }
 
+/// Run the JS-side SABR audio download (`sabr_download.js`) via the QuickJS
+/// entry's `sabr` action. Returns the JSON value
+/// `{ chunks_base64: [...], bytes, audio_itag, client }`.
+#[cfg(feature = "quickjs-resolver")]
+pub async fn run_sabr_download(cfg: serde_json::Value) -> Result<serde_json::Value, String> {
+    call_youtube_resolver(serde_json::json!({
+        "action": "sabr",
+        "sabr": cfg,
+    }))
+    .await
+}
+
+#[cfg(not(feature = "quickjs-resolver"))]
+pub async fn run_sabr_download(_cfg: serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("SABR downloads require the quickjs-resolver feature".to_string())
+}
+
 #[cfg(feature = "quickjs-resolver")]
 async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::Value, String> {
     use std::ffi::{c_void, CStr, CString};
@@ -351,6 +382,9 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
       result = await globalThis.AuralisYouTube.search(input.query || '', opts);
     } else if (action === 'playlist') {
       result = await globalThis.AuralisYouTube.getPlaylist(input.url || '', opts);
+    } else if (action === 'sabr') {
+      const sabrMod = await import('./sabr_download.js');
+      result = await sabrMod.downloadSabrAudio(input.sabr || {});
     } else {
       result = await globalThis.AuralisYouTube.resolve(input.url || '', opts);
     }
@@ -401,6 +435,8 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
         headers: Option<HashMap<String, Option<String>>>,
         #[serde(default)]
         body: Option<String>,
+        #[serde(default)]
+        body_base64: Option<String>,
     }
 
     #[derive(Serialize)]
@@ -410,6 +446,7 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
         status_text: String,
         headers: HashMap<String, String>,
         body: String,
+        body_base64: Option<String>,
     }
 
     struct CallContext {
@@ -481,9 +518,22 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
                 }
             }
         }
-        if let Some(body) = req.body {
-            if !body.is_empty() {
-                builder = builder.body(body);
+        let body_bytes: Option<Vec<u8>> = if let Some(b64) = req.body_base64.as_deref() {
+            if !b64.is_empty() {
+                Some(
+                    base64::engine::general_purpose::STANDARD
+                        .decode(b64)
+                        .map_err(|e| format!("Invalid body_base64: {e}"))?,
+                )
+            } else {
+                None
+            }
+        } else {
+            req.body.as_deref().map(|b| b.as_bytes().to_vec())
+        };
+        if let Some(bytes) = body_bytes {
+            if !bytes.is_empty() {
+                builder = builder.body(bytes);
             }
         }
 
@@ -503,10 +553,12 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
                 resp_headers.insert(k.to_string(), val.to_string());
             }
         }
-        let body = resp
-            .text()
+        let bytes = resp
+            .bytes()
             .await
             .map_err(|e| format!("Failed reading response body: {e}"))?;
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        let body_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
         Ok(BridgeFetchResp {
             ok: true,
@@ -514,6 +566,7 @@ async fn call_youtube_resolver(input: serde_json::Value) -> Result<serde_json::V
             status_text: status.canonical_reason().unwrap_or("").to_string(),
             headers: resp_headers,
             body,
+            body_base64: Some(body_base64),
         })
     }
 
@@ -662,6 +715,24 @@ pub async fn get_youtube_playlist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolved_track_deserializes_sabr_payload() {
+        let raw = serde_json::json!({
+            "kind": "sabr",
+            "stream_url": "sabr://sabr",
+            "title": "Sabr Track",
+            "sabr": { "server_abr_streaming_url": "https://rr---sn.example.com/abr", "audio_itag": 140 }
+        });
+        let track: ResolvedTrack = serde_json::from_value(raw).unwrap();
+        assert_eq!(track.stream_url, "sabr://sabr");
+        assert!(track.sabr.is_some());
+        let cfg = track.sabr.as_ref().unwrap().as_object().unwrap();
+        assert_eq!(
+            cfg["server_abr_streaming_url"],
+            "https://rr---sn.example.com/abr"
+        );
+    }
 
     #[test]
     fn allowlist_accepts_youtube_and_rejects_spoofs() {

@@ -744,7 +744,10 @@ mod desktop {
                 if debug_enabled {
                     eprintln!("[po-webview] IPC body: {}", &body[..body.len().min(1000)]);
                 }
-                if debug_enabled && body.trim_start().starts_with('{') && body.contains("\"__diag\"") {
+                if debug_enabled
+                    && body.trim_start().starts_with('{')
+                    && body.contains("\"__diag\"")
+                {
                     return;
                 }
                 let parsed = parse_ipc_harvest_payload(body);

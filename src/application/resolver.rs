@@ -7,6 +7,7 @@
 use crate::application::attestation::{clear_injected_token_opts, PoTokenService};
 use crate::infrastructure::media::po_token_harvester::HarvesterAppContext;
 use crate::infrastructure::media::qjs_resolver::{self, ResolvedTrack};
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::warn;
@@ -19,6 +20,7 @@ pub struct HttpFetchRequest {
     pub method: Option<String>,
     pub headers: Option<HashMap<String, Option<String>>>,
     pub body: Option<String>,
+    pub body_base64: Option<String>,
 }
 
 /// Response payload from native HTTP fetch.
@@ -28,6 +30,7 @@ pub struct HttpFetchResponse {
     pub status_text: String,
     pub headers: HashMap<String, String>,
     pub body: String,
+    pub body_base64: Option<String>,
 }
 
 /// Whether `url` is a user-facing YouTube page link.
@@ -217,7 +220,14 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
             }
         }
     }
-    if let Some(body) = request.body {
+    if let Some(b64) = request.body_base64.as_deref() {
+        if !b64.is_empty() {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .map_err(|e| format!("Invalid body_base64: {e}"))?;
+            builder = builder.body(bytes);
+        }
+    } else if let Some(body) = request.body {
         builder = builder.body(body);
     }
 
@@ -245,16 +255,19 @@ pub async fn http_fetch(request: HttpFetchRequest) -> Result<HttpFetchResponse, 
         }
     }
 
-    let body = response
-        .text()
+    let bytes = response
+        .bytes()
         .await
         .map_err(|e| format!("Failed reading response body: {e}"))?;
+    let body = String::from_utf8_lossy(&bytes).into_owned();
+    let body_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
     Ok(HttpFetchResponse {
         status,
         status_text,
         headers,
         body,
+        body_base64: Some(body_base64),
     })
 }
 
@@ -282,6 +295,7 @@ mod tests {
         assert_eq!(extract_youtube_video_id("https://example.com"), None);
     }
 
+    #[cfg(not(feature = "tauri-ui"))]
     #[tokio::test]
     async fn resolve_audio_url_rejects_non_youtube_urls() {
         let err = resolve_audio_url(None, &(), "https://example.com/audio", None)
