@@ -13,8 +13,19 @@ pub type ZgPipeline = *mut c_void;
 pub type ZgShaderModule = *mut c_void;
 pub type ZgTexture = *mut c_void;
 
-pub type ZgPointerCallback = unsafe extern "C" fn(x: f64, y: f64, button: u32, state: u32);
-pub type ZgScrollCallback = unsafe extern "C" fn(dx: f64, dy: f64);
+/// `ZG_SetPointerCallback` signature matching `z-graphics` (`event_type`: 0=motion, 1=down, 2=up).
+pub type ZgPointerCallback =
+    unsafe extern "C" fn(event_type: u32, x: f32, y: f32, button: u32, state: u32);
+/// `ZG_SetScrollCallback` signature matching `z-graphics`.
+pub type ZgScrollCallback = unsafe extern "C" fn(
+    x: f32,
+    y: f32,
+    dx: f64,
+    dy: f64,
+    source: u32,
+    time_ms: u32,
+    is_stop: u32,
+);
 pub type ZgImeVisibilityCallback = extern "C" fn(visible: bool, user_data: *mut c_void);
 
 /// Android touch action constants matching `z-graphics` `ZG_AndroidDispatchTouch`.
@@ -68,6 +79,7 @@ pub enum TextureFormat {
     Nv12_2Plane = 2,
     P010_10bit = 3,
     R8Unorm = 4,
+    B8G8R8A8Unorm = 5,
 }
 
 #[repr(C)]
@@ -370,10 +382,8 @@ extern "C" {
             ),
         >,
     );
-    pub fn ZG_SetPointerCallback(
-        cb: Option<unsafe extern "C" fn(x: f64, y: f64, button: u32, state: u32)>,
-    );
-    pub fn ZG_SetScrollCallback(cb: Option<unsafe extern "C" fn(dx: f64, dy: f64)>);
+    pub fn ZG_SetPointerCallback(cb: Option<ZgPointerCallback>);
+    pub fn ZG_SetScrollCallback(cb: Option<ZgScrollCallback>);
     pub fn ZG_SetKeyboardCallback(cb: Option<extern "C" fn(u32, u32, u32)>);
 
     // Android ANativeWindow lifecycle

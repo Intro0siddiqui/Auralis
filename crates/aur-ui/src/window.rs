@@ -261,40 +261,64 @@ pub unsafe extern "C" fn zg_key_ex_trampoline(
 
 /// `ZG_SetPointerCallback` C trampoline forwarding into `GLOBAL_EVENT_QUEUE`.
 ///
-/// `button == 0` is treated as pointer motion; non-zero button codes emit
-/// [`WindowEvent::PointerButton`].
+/// Matches `z-graphics` `ZG_SetPointerCallback`:
+/// `(event_type: u32, x: f32, y: f32, button: u32, state: u32)` where
+/// `event_type == 0` is motion, `1` is button press, and `2` is button release.
 ///
 /// # Safety
 /// If a global queue is installed, it must be valid and exclusively accessed on
 /// the thread invoking this callback.
-pub unsafe extern "C" fn zg_pointer_trampoline(x: f64, y: f64, button: u32, state: u32) {
+pub unsafe extern "C" fn zg_pointer_trampoline(
+    event_type: u32,
+    x: f32,
+    y: f32,
+    button: u32,
+    state: u32,
+) {
     let ptr = GLOBAL_EVENT_QUEUE.load(Ordering::SeqCst);
     if ptr.is_null() {
         return;
     }
     let queue = &mut *ptr;
-    let xf = x as f32;
-    let yf = y as f32;
-    if button == 0 {
-        queue.push(WindowEvent::PointerMove { x: xf, y: yf });
+    if event_type == 0 {
+        queue.push(WindowEvent::PointerMove { x, y });
     } else {
+        let pressed = match event_type {
+            1 => true,
+            2 => false,
+            _ => state != 0,
+        };
         queue.push(WindowEvent::PointerButton {
-            x: xf,
-            y: yf,
+            x,
+            y,
             button,
-            pressed: state != 0,
+            pressed,
         });
     }
 }
 
 /// `ZG_SetScrollCallback` C trampoline forwarding into `GLOBAL_EVENT_QUEUE`.
 ///
+/// Matches `z-graphics` `ZG_SetScrollCallback`:
+/// `(x: f32, y: f32, dx: f64, dy: f64, source: u32, time_ms: u32, is_stop: u32)`.
+///
 /// # Safety
 /// If a global queue is installed, it must be valid and exclusively accessed on
 /// the thread invoking this callback.
-pub unsafe extern "C" fn zg_scroll_trampoline(dx: f64, dy: f64) {
+pub unsafe extern "C" fn zg_scroll_trampoline(
+    _x: f32,
+    _y: f32,
+    dx: f64,
+    dy: f64,
+    _source: u32,
+    _time_ms: u32,
+    _is_stop: u32,
+) {
     let ptr = GLOBAL_EVENT_QUEUE.load(Ordering::SeqCst);
     if ptr.is_null() {
+        return;
+    }
+    if dx == 0.0 && dy == 0.0 {
         return;
     }
     let queue = &mut *ptr;
@@ -554,7 +578,12 @@ impl ZgWindowRunner {
             frame.layout(atlas);
 
             if let Some(renderer) = self.renderer.as_mut() {
-                renderer.render_frame(&frame, atlas)?;
+                match renderer.render_frame(&frame, atlas) {
+                    Ok(_) => {}
+                    // Transient swapchain acquire timeout (e.g. occluded Wayland workspace).
+                    Err(crate::renderer::RenderError::BeginFrameFailed) => continue,
+                    Err(err) => return Err(err),
+                }
             }
         }
 
@@ -689,13 +718,15 @@ mod tests {
         let mut queue = Box::new(WindowEventQueue::new());
         unsafe {
             install_global_event_queue(&mut *queue);
-            zg_pointer_trampoline(120.5, 44.25, 0, 0);
-            zg_pointer_trampoline(120.5, 44.25, 272, 1);
-            zg_scroll_trampoline(1.5, -3.25);
+            zg_pointer_trampoline(0, 120.5, 44.25, 0, 0);
+            zg_pointer_trampoline(1, 120.5, 44.25, 1, 1);
+            zg_scroll_trampoline(120.5, 44.25, 1.5, -3.25, 0, 1000, 0);
+            // Zero-delta scroll stop must be ignored
+            zg_scroll_trampoline(120.5, 44.25, 0.0, 0.0, 0, 1016, 1);
             clear_global_event_queue();
             // After clear, callbacks must be ignored
-            zg_pointer_trampoline(0.0, 0.0, 272, 0);
-            zg_scroll_trampoline(9.0, 9.0);
+            zg_pointer_trampoline(2, 0.0, 0.0, 1, 0);
+            zg_scroll_trampoline(0.0, 0.0, 9.0, 9.0, 0, 1032, 0);
         }
         queue.push(WindowEvent::Resize {
             width: 1920,

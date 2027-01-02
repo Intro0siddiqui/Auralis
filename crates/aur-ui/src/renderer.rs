@@ -283,6 +283,7 @@ pub struct ZGraphicsBackend {
     pipeline: crate::zgraphics_abi::ZgPipeline,
     vertex_buffer: crate::zgraphics_abi::ZgBuffer,
     vertex_capacity_bytes: usize,
+    fallback_texture: crate::zgraphics_abi::ZgTexture,
     atlas_texture: crate::zgraphics_abi::ZgTexture,
     atlas_w: u32,
     atlas_h: u32,
@@ -299,7 +300,13 @@ impl ZGraphicsBackend {
         pipeline: crate::zgraphics_abi::ZgPipeline,
         initial_vertex_capacity: usize,
     ) -> Result<Self, RenderError> {
-        use crate::zgraphics_abi::{BufferType, ZG_CreateBuffer};
+        use crate::runtime::TEX_NONE;
+        use crate::zgraphics_abi::{
+            BufferType, TextureDesc, TextureFormat, ZG_CreateBuffer, ZG_CreateTexture,
+            ZG_DestroyBuffer, ZG_DestroyTexture, ZG_SetTextureParams, ZG_UploadTexture,
+            ZG_FILTER_NEAREST, ZG_WRAP_CLAMP_TO_EDGE,
+        };
+        use std::ffi::c_void;
         if surface.is_null() {
             return Err(RenderError::NullHandle("surface"));
         }
@@ -313,15 +320,59 @@ impl ZGraphicsBackend {
         if vertex_buffer.is_null() {
             return Err(RenderError::NullHandle("vertex_buffer"));
         }
+
+        // Create a 1x1 opaque white fallback texture bound to TEX_NONE (0) so
+        // every vkCmdDraw for ui_sdf.frag has a valid VkDescriptorSet bound at
+        // set 0 / binding 0 (avoiding NULL descriptor deref SIGSEGV on Mesa).
+        let fallback_desc = TextureDesc {
+            format: TextureFormat::R8G8B8A8Unorm,
+            width: 1,
+            height: 1,
+            external_handle: std::ptr::null_mut(),
+        };
+        let fallback_texture = unsafe { ZG_CreateTexture(surface, &fallback_desc) };
+        if fallback_texture.is_null() {
+            unsafe { ZG_DestroyBuffer(surface, vertex_buffer) };
+            return Err(RenderError::NullHandle("fallback_texture"));
+        }
+        let white_pixel: [u8; 4] = [255, 255, 255, 255];
+        let uploaded = unsafe {
+            ZG_SetTextureParams(
+                surface,
+                fallback_texture,
+                ZG_FILTER_NEAREST,
+                ZG_FILTER_NEAREST,
+                ZG_WRAP_CLAMP_TO_EDGE,
+                ZG_WRAP_CLAMP_TO_EDGE,
+            );
+            ZG_UploadTexture(
+                surface,
+                fallback_texture,
+                white_pixel.as_ptr() as *const c_void,
+                white_pixel.len(),
+            )
+        };
+        if !uploaded {
+            unsafe {
+                ZG_DestroyTexture(surface, fallback_texture);
+                ZG_DestroyBuffer(surface, vertex_buffer);
+            }
+            return Err(RenderError::AtlasUploadFailed);
+        }
+
+        let mut textures = std::collections::HashMap::new();
+        textures.insert(TEX_NONE, fallback_texture);
+
         Ok(Self {
             surface,
             pipeline,
             vertex_buffer,
             vertex_capacity_bytes: cap_bytes,
+            fallback_texture,
             atlas_texture: std::ptr::null_mut(),
             atlas_w: 0,
             atlas_h: 0,
-            textures: std::collections::HashMap::new(),
+            textures,
             active_cmd: std::ptr::null_mut(),
         })
     }
@@ -490,10 +541,14 @@ impl RenderBackend for ZGraphicsBackend {
         if self.active_cmd.is_null() {
             return;
         }
-        if let Some(&tex) = self.textures.get(&tex_id) {
-            if !tex.is_null() {
-                unsafe { ZG_BindTexture(self.active_cmd, tex, binding) };
-            }
+        let tex = self
+            .textures
+            .get(&tex_id)
+            .copied()
+            .filter(|p| !p.is_null())
+            .unwrap_or(self.fallback_texture);
+        if !tex.is_null() {
+            unsafe { ZG_BindTexture(self.active_cmd, tex, binding) };
         }
     }
 
@@ -539,6 +594,10 @@ impl Drop for ZGraphicsBackend {
         if !self.atlas_texture.is_null() {
             unsafe { ZG_DestroyTexture(self.surface, self.atlas_texture) };
             self.atlas_texture = std::ptr::null_mut();
+        }
+        if !self.fallback_texture.is_null() {
+            unsafe { ZG_DestroyTexture(self.surface, self.fallback_texture) };
+            self.fallback_texture = std::ptr::null_mut();
         }
         if !self.vertex_buffer.is_null() {
             unsafe { ZG_DestroyBuffer(self.surface, self.vertex_buffer) };
